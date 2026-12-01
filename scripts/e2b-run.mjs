@@ -182,6 +182,16 @@ function prefixed(write, name) {
   return (data) => write(String(data).replace(/^(?=.)/gm, `[${name}] `));
 }
 
+// Checkout inside the box. A bundle of HEAD clones directly; a bundle of another ref carries no HEAD, so fetch its refs.
+export function setupCommandFor(options, revision) {
+  if (options.archive) return 'mkdir -p /home/user/repo && tar -xf /home/user/src.tar -C /home/user/repo';
+  const repo = '/home/user/repo';
+  const get = options.ref === 'HEAD'
+    ? `git clone -q /home/user/src.bundle ${repo}`
+    : `git init -q ${repo} && git -C ${repo} fetch -q /home/user/src.bundle '+refs/*:refs/bundle/*'`;
+  return `${get} && git -C ${repo} checkout -q ${quote(revision)} && git -C ${repo} rev-parse HEAD`;
+}
+
 const live = new Set();
 
 // One tar per directory, shared by every job. Windows bsdtar reads "C:" as a path; GNU tar needs --force-local.
@@ -222,9 +232,7 @@ async function runJob(sdk, options, source, gate, label) {
       const unpacked = await runCommand(box, `mkdir -p ${quote(to)} && tar -xf /home/user/put-${n}.tar -C ${quote(to)}`);
       if (unpacked.exitCode !== 0) throw new Error(`--tar ${dir}: ${unpacked.stderr}`);
     }
-    const setupCommand = options.archive
-      ? 'mkdir -p /home/user/repo && tar -xf /home/user/src.tar -C /home/user/repo'
-      : `git clone -q /home/user/src.bundle /home/user/repo && git -C /home/user/repo checkout -q ${quote(source.revision)} && git -C /home/user/repo rev-parse HEAD`;
+    const setupCommand = setupCommandFor(options, source.revision);
     const setup = await runCommand(box, setupCommand);
     if (setup.exitCode !== 0 || (!options.archive && setup.stdout.trim().split('\n').pop() !== source.revision)) throw new Error(`checkout failed: ${setup.stderr || setup.stdout}`);
     await box.files.write('/home/user/command.sh', `export TERM=dumb\ncd /home/user/repo\n${command}\n`);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { commandEnvs, createGate, downloadVerified, parseArgs, planFanout, pool, runCommand, sandboxOptions } from '../scripts/e2b-run.mjs';
+import { commandEnvs, setupCommandFor, createGate, downloadVerified, parseArgs, planFanout, pool, runCommand, sandboxOptions } from '../scripts/e2b-run.mjs';
 
 test('parses commands, file transfers and rejects invalid lifetimes', () => {
   const options = parseArgs(['--owner', 'project', '--minutes', '5', '--put', 'local=/tmp/in', '--get', '/tmp/out=local', '--', 'echo', 'hello world']);
@@ -74,6 +74,15 @@ test('create gate spaces creations', async () => {
   const gate = createGate(1000, () => t, async (ms) => { waits.push(ms); t += ms; });
   await gate(); await gate(); await gate();
   assert.deepEqual(waits, [1000, 1000]);
+});
+
+test('checkout command depends on the ref and archive mode', () => {
+  const head = setupCommandFor(parseArgs(['--owner', 'p', '--', 'true']), 'abc');
+  assert.match(head, /git clone -q /home/user/src.bundle/);
+  const ref = setupCommandFor(parseArgs(['--owner', 'p', '--ref', 'origin/main', '--', 'true']), 'abc');
+  assert.match(ref, /git init -q/);
+  assert.match(ref, /fetch -q /home/user/src.bundle/);
+  assert.match(setupCommandFor(parseArgs(['--owner', 'p', '--archive', '--', 'true']), 'abc'), /tar -xf/);
 });
 
 test('preserves command exit errors and surfaces transport failures', async () => {
