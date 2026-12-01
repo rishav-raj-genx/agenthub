@@ -13,7 +13,7 @@ knowledge:
     the public repository. Companion agenthub-private must be authorized separately and never cloned for
     a public-only task. RepoWise is retired. AGENTHUB_OVERLAY references a local private source only.
 - name: test
-  contents: 'Portable checks: npm test && npm run typecheck. Full local Windows fleet verification requires
+  contents: 'Portable checks: npm test && npm run typecheck. Full Windows fleet verification (heavy runs go to E2B first) requires
     PowerShell scripts: pwsh -NoProfile -File ./scripts/Validate-AgentHub.ps1, pwsh -NoProfile -File ./tests/Run-AllTests.ps1,
     and scripted sync audit as documented. Do not assume pwsh or private overlay exists in Linux Cloud.
     Do not deploy or change user-level fleet state without approval.'

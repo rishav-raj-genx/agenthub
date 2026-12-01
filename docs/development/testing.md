@@ -31,6 +31,10 @@ pwsh -NoProfile -File .\tests\Test-RepoStandard.ps1  # checker fixtures only
 aggregates, and exits non-zero on any failure. A discovered-empty run fails
 loudly by design.
 
+## Remote lane
+
+The suite runs on E2B boxes: `tests/Run-AllTests.ps1 -SkipListPath tests/ci-skip.json -Shard N -Shards M`, one shard per box through `node scripts/e2b-run.mjs --fanout jobs.json`. `Validate-AgentHub.ps1` passes in a box (proof recorded in the pull request). Daytona is the fallback.
+
 ## Conventions
 
 - Tests are PowerShell 5.1-compatible and use the accumulate-and-report

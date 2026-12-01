@@ -180,8 +180,9 @@ active listener or use the client's callback input when supported. Keep the
 listener private; never put the callback URL in chat, logs, or an issue. Verify
 the resulting session by reading a Linear issue from the client that signed in.
 
-Heavy work (test suites, builds, renders) runs on Daytona, not on a client
-session here: `node scripts/daytona-run.mjs --owner <project> -- <command>`.
+Heavy work (test suites, builds, renders) runs on E2B, not on a client
+session here: `node scripts/e2b-run.mjs --owner <project> -- <command>`. Daytona is the
+fallback for what E2B cannot do (macOS and iOS, GPU).
 Use the
 AgentHub project in ABACARE
 for Linux tool isolation and code review acceptance work.

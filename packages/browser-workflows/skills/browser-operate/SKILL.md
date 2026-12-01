@@ -3,6 +3,8 @@ name: browser-operate
 description: Use when the task requires an agent to operate browser workflows across personal productivity, business portals, and portfolio applications.
 ---
 
+This launcher drives this PC's browser. Product QA and captures against a synthetic stack run in an E2B box instead (`node scripts/e2b-run.mjs`; desktop capture there is discovery-required until proven); use the Windows screen only for things that must see this PC.
+
 Choose the account/profile for this task. Run `node scripts/start-session.mjs` relative to this skill directory. It selects the configured automation profile (Edge Automation by default) explicitly and starts an Agent Window with `--no-focus`. If the profile is missing or ambiguous, stop and report it. Never fall back to the only connected personal browser. Use this launcher for CLI, capture, recipe and verification tasks. Do not start through raw MCP, `bsk open`, an implicit session, or a direct `bsk session start`.
 
 Keep the returned session ID on every command. Give each concurrent task its own session and tabs. Sessions in one profile share website sign-in state. For different accounts on the same site, use different approved profiles or isolated browser contexts. End only your session, including on failure. Never use a global session stop or restart a shared daemon as task cleanup.

@@ -764,6 +764,107 @@
       "ownerDirection": "2026-11-11: use OpenCode, Qwen Code, MiMo Code, Kilo Code and Cline with the MiMo Token Plan (Linear SH-4421)."
     }
   },
+  "computeLanes": {
+    "schemaVersion": 1,
+    "recordedOn": "2026-12-01",
+    "directive": "E2B first (owner direction 2026-12-01, CORE-201): heavy work leaves the PC by default. Daytona is the fallback; local is the last resort under the guard rail. Values: true = established and proven, false = checked and absent, null = not established.",
+    "order": [
+      "e2b",
+      "daytona",
+      "local"
+    ],
+    "guardRail": {
+      "localFileHeavyAgentsMax": 2,
+      "minFreeRamGb": 6,
+      "maxNonpagedPoolGb": 4,
+      "stdinInterpreters": false
+    },
+    "sandboxRules": [
+      "synthetic or public data only",
+      "no production credentials, customer data or PHI",
+      "owner and run metadata",
+      "bounded lifetime",
+      "verify artifact sha256 and size before release"
+    ],
+    "runner": {
+      "e2b": "scripts/e2b-run.mjs",
+      "e2bBranchHandoff": "scripts/e2b-agent.mjs",
+      "daytonaFallback": "scripts/daytona-run.mjs",
+      "personalWrapper": "agenthub-private scripts/e2b-run.ps1"
+    },
+    "workloads": {
+      "testSuites": {
+        "lane": "e2b",
+        "proven": true,
+        "proof": "Run-AllTests.ps1 -Shard/-Shards fanned over agenthub-work-v1 boxes (PR body)"
+      },
+      "registryValidation": {
+        "lane": "e2b",
+        "proven": true,
+        "proof": "Validate-AgentHub.ps1 passes in an agenthub-work-v1 box"
+      },
+      "fanOut": {
+        "lane": "e2b",
+        "proven": true,
+        "proof": "e2b-run.mjs --fanout, 3 and 4 boxes"
+      },
+      "branchHandOffCommandAgent": {
+        "lane": "e2b",
+        "proven": true,
+        "proof": "e2b-agent.mjs --agent command returned a branch from a box"
+      },
+      "branchHandOffClaudeCodex": {
+        "lane": "e2b",
+        "proven": null,
+        "blocker": "owner creates E2B secrets anthropic-api-key and openai-api-key"
+      },
+      "abacarePrePushGate": {
+        "lane": "e2b",
+        "proven": null,
+        "note": "proof in flight: founder-prep research/e2b-ci-proof.md; CodeBuild stays the default until three matching runs"
+      },
+      "mediaRenderFanOut": {
+        "lane": "e2b",
+        "proven": null,
+        "note": "template ci/e2b-templates/media-render-v1; measured in founder-prep kit/FAST-LANE.md"
+      },
+      "desktopCapture1080p": {
+        "lane": "e2b",
+        "proven": null,
+        "note": "Xvfb, headed Chromium, ffmpeg x11grab on the desktop template; no proof recorded yet"
+      },
+      "androidBuild": {
+        "lane": "e2b",
+        "proven": null,
+        "fallback": "daytona-v2-linux"
+      },
+      "androidEmulator": {
+        "lane": "e2b",
+        "template": "android-16",
+        "proven": null,
+        "fallback": "windows emulator or USB device",
+        "note": "proof in flight: founder-prep research/e2b-android-proof.md"
+      },
+      "macosIosBuilds": {
+        "lane": "daytona-v2-mac",
+        "e2b": false,
+        "note": "E2B has no macOS or iOS sandboxes"
+      },
+      "gpuSelfHostedModels": {
+        "lane": "daytona-gpu",
+        "e2b": null
+      },
+      "productionDeploys": {
+        "lane": "existing release paths",
+        "e2b": false,
+        "note": "production credentials and data never enter a sandbox"
+      },
+      "k3s": {
+        "e2b": false,
+        "note": "E2B k3s is single-node and nothing here runs Kubernetes"
+      }
+    }
+  },
   "hostSurfaces": {
     "recordedOn": "2026-09-02",
     "purpose": "A host is not one uniform capability target. Codex CLI, the Codex IDE extension and the ChatGPT desktop app are the same registered host reading the same ~/.codex config, but they do NOT expose the same tools -- routing a task to the built-in Browser succeeds on one and silently has nowhere to go on another. This records which surface actually offers which capability, so a skill can request an outcome and resolve a provider instead of naming a tool that may not exist where it runs.",

@@ -45,7 +45,7 @@ $env:MIMO_API_KEY = 'tp-synthetic-dispatch-fixture'
 $env:MIMO_BASE_URL = 'https://token-plan-sgp.xiaomimimo.com/v1'
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('cad fixture ' + [guid]::NewGuid().ToString('n'))
 try {
-    # The remote operator route is retired (heavy work runs on Daytona), so the switch must not be accepted.
+    # The remote operator route is retired (heavy work runs on E2B, with Daytona as fallback), so the switch must not be accepted.
     $r = Run @('-Forge','-HostId','opencode','-Cwd','/srv/work/agenthub-runner/worktrees/demo','-ShowCommand')
     Check 'the retired -Forge switch is refused as an unknown parameter' ($r.Exit -ne 0 -and $r.Out -notmatch 'ssh' -and ($r.Err + $r.Out) -match 'Forge') ($r.Err + $r.Out)
     $r = Run @('-Auth','-HostId','codex')

@@ -1,6 +1,6 @@
 # Hosted AI steps and Runware stills
 
-Renders run on Daytona (`skills/finish/references/render-lanes.md`), never on this PC.
+Renders run on E2B first, with Daytona as the fallback (`skills/finish/references/render-lanes.md`), never on this PC.
 
 ## Hosted AI steps: cloud-ai.mjs
 

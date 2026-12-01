@@ -33,7 +33,8 @@ Heavy work (test suites, builds, renders) does not run on this PC and is not
 dispatched to a remote operator droplet. Prefer E2B:
 `node <AgentHub>/scripts/e2b-run.mjs --owner <project> -- <command>`.
 The runner sends committed HEAD only and needs `E2B_API_KEY`. Use `--template`
-for required tooling. Use Daytona when E2B cannot satisfy the workload.
+for required tooling. Use Daytona when E2B cannot satisfy the workload (macOS, iOS, GPU). The PC is the last resort.
+To run a whole coding-agent session in a sandbox, see `references/e2b-worker.md`.
 Dispatch only chooses which coding agent does the task.
 
 Plan routes (Qwen, Z.ai, MiMo) for opencode, kilo, cline and factory are in
@@ -104,6 +105,7 @@ Exit codes: 0 child succeeded; 2 launch failure; 3 refusal (policy, autonomy, in
 
 ## Rules
 
+- File-heavy or parallel work goes to E2B workers (`references/e2b-worker.md`). On this PC run at most two file-heavy local agents, and only with free RAM of 6 GB or more and a nonpaged pool under 4 GB. Never `python -` or `node -` with stdin.
 - Concurrent hosts require separate claims and non-overlapping write scopes.
   Before starting another host, check free RAM; below 4 GiB, finish or pause work
   first. Shared history never authorizes overlapping edits.

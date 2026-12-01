@@ -56,6 +56,7 @@ text (cursor-agent flags verified 2026-11-25, the rest on 2026-11-11).
 
 ## Account hosts
 
+- `e2b` (sandbox worker, not an `Invoke-CodingAgent.ps1` host): `--agent command` is proven; `--agent claude` and `--agent codex` need the E2B secrets `anthropic-api-key` and `openai-api-key`, which the owner has not created, so they are discovery-required. Details: `e2b-worker.md`.
 - Cursor Agent, Amp, OpenCode: account login; confirm with the host's own status command before the first dispatch.
 - Gemini CLI is retired (2026-11-10) and has no dispatch contract. Dispatch Google work to Antigravity.
 - Copilot: runs on the `sh-pendoah` GitHub account; the dispatcher reads that token from gh's keyring into the child environment only.

@@ -1,5 +1,5 @@
 // Render one screen-stage run: the plan (stage-plan.mjs) and the captured frames become a 60 fps silent H.264 picture through the
-// kit's Remotion composition "ScreenStage". Renders belong on Daytona (render-lanes.md), never on the owner's PC.
+// kit's Remotion composition "ScreenStage". Renders belong on E2B first, Daytona as fallback (render-lanes.md), never on the owner's PC.
 // Usage: node render-stage.mjs --plan <plan.json> --public-dir <dir holding the frames> --out <file.mp4> [--frames-base <sub folder>]
 //                              [--kit <kit dir>] [--concurrency 8]
 // The plan's frame files are '<clipId>/frames/f000001.jpg', relative to <public-dir>/<frames-base>.

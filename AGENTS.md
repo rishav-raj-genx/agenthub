@@ -31,6 +31,7 @@ Priorities, in order:
 
   `docs/` is permitted. It carries the curated fleet-standard taxonomy since 2026-08-08.
 - No script registers a scheduled task, Run key, or auto-start service. Every launched subprocess is windowless (owner direction 2026-10-13; `global-agent-policy.md` → Engineering behavior). Local services start when the capability that needs them is used. Updates run manually.
+- Heavy work (test suites, renders, builds, capture, emulators, coding-agent sessions) runs on E2B first (`node scripts/e2b-run.mjs --owner <project> -- <command>`), Daytona is the fallback (macOS and iOS, GPU, anything E2B cannot do), and the local PC is the last resort for one light task at a time (owner direction 2026-12-01).
 - Runtime output goes under `%LOCALAPPDATA%\AgentHub`. Local AI is off; media production lives under `D:\Media-Studio` (env `MEDIA_STUDIO_ROOT`).
 - Do not run, refresh or reinstall RepoWise. No post-commit hook, no bare `repowise update`. Upstream `openwiki/` output and its scoped managed discovery blocks in AGENTS.md/CLAUDE.md are the one permitted exception to the no-new-directories rule above; they are generated only by an explicit host-driven OpenWiki update, never at session start.
 - Never claim a check passed unless it ran.

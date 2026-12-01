@@ -26,8 +26,8 @@ Copy this list and tick each item.
 - [ ] Make the simplest complete change, using the repository's own components, tokens and data patterns.
 - [ ] Handle each state that applies: empty, loading, error, partial, offline, permission.
 - [ ] Check keyboard, focus and narrow width. Keep the user's input after any failure.
-- [ ] Run the focused test, then the broader checks.
-- [ ] For a UI change, start the repository's dev server in the background on a free port, with no window and no focus, and report its URL. Open nothing.
+- [ ] Run the focused test, then the broader checks. Run suites and builds on E2B (`node scripts/e2b-run.mjs --owner <project> -- <command>`, fan out shards) unless it is a single focused test that fits the local guard rail.
+- [ ] For a UI change, start the repository's dev server (in an E2B box when the stack is heavy, otherwise locally) in the background on a free port, with no window and no focus, and report its URL. Open nothing.
 - [ ] Report changed files, commands with their output, and remaining risks.
 
 ## Rules

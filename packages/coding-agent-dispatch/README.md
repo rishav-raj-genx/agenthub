@@ -35,7 +35,7 @@ and Warp/Oz. `cursor` routes to Cursor Agent; its account-mode smoke returned
 `ok` on 2026-10-22. Amp's account-mode smoke returned `ok` with MCP servers
 disabled for dispatch. Gemini CLI was retired on 2026-11-10 and has no
 contract; Google work goes to Antigravity CLI. `windsurf`
-routes to Devin. Readiness is additionally gated by
+routes to Devin. Sandbox workers on E2B are in `skills/dispatch/references/e2b-worker.md`. Readiness is additionally gated by
 `dispatchPolicy` and each host's autonomy profile. Devin uses its paid plan
 model recorded in `registry/fleet-profile.json`; OpenCode's Go model is
 selected there as `opencode-go/<model>`, the Go subscription provider.

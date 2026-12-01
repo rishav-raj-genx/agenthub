@@ -324,7 +324,7 @@ try {
         'remote' {
             # The remote Android emulator worker ran on the retired DigitalOcean build droplet.
             # Daytona has no /dev/kvm, so no remote emulator lane replaces it.
-            throw 'The remote Android worker is retired (2026-11-24): Daytona has no KVM, so no remote emulator exists. Build the APK on a Daytona v2 Linux box with scripts/daytona-run.mjs, or use the Windows emulator (mobile.ps1 start android) or a USB device. iOS: references/forge-mac.md.'
+            throw 'The remote Android worker is retired (2026-11-24): Daytona has no KVM, so no remote emulator exists there. Build the APK in an E2B box first (scripts/e2b-run.mjs; JDK and Gradle template unproven), Daytona v2 (scripts/daytona-run.mjs) as fallback. An E2B android-16 emulator is discovery-required. Or use the Windows emulator (mobile.ps1 start android) or a USB device. iOS: references/forge-mac.md.'
         }
         default { throw "Unknown command '$command'." }
     }

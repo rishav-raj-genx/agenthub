@@ -28,7 +28,7 @@ Runs standalone: start from the bare repository; no earlier files are needed. Th
 - [ ] Read only the reference the task needs (table below).
 - [ ] For a large file, pick the one with the highest change risk, add characterization tests, and extract one owned concept per PR with a stable interface.
 - [ ] Rank review or scan findings high (security, data loss, tenant leak, production failure), medium (behavior risk, missing tests, boundary violation) or low (naming, size, style), citing the rule number or reference.
-- [ ] State before and after line counts and the tests run.
+- [ ] State before and after line counts and the tests run. Run test suites and builds on E2B (`node scripts/e2b-run.mjs --owner <project> -- <command>`, fan out shards) unless it is a single focused test that fits the local guard rail.
 
 ## References
 

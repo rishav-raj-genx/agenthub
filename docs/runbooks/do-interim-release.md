@@ -28,7 +28,7 @@ A failed build or a failed health check leaves the previous deployment serving, 
 3. **A runner only for what the native build cannot run.** Database, tenant-isolation, security and critical business-rule integration tests that need Postgres or Valkey run before merge on the product's existing runner (see the runner section below; no new runners). That job runs only those tests. It has no image build, no registry access and no secrets. A product without such tests has no runner.
 4. **Prove the gate can fail.** Before relying on a check:
    - Build the exact Dockerfile or build command with a deliberately failing check, and show that the build fails.
-   - Use a disposable Daytona v2 box for this (`node scripts/daytona-run.mjs --owner <project> -- <command>`; Docker Engine runs inside it), or a short-lived verification app from a throwaway branch, deleted the same hour.
+   - Use a disposable E2B box for this (`node scripts/e2b-run.mjs --owner <project> -- <command>`), or a Daytona v2 box where Docker Engine is needed (`node scripts/daytona-run.mjs --owner <project> -- <command>`), or a short-lived verification app from a throwaway branch, deleted the same hour.
    - Never push a failing commit to `main`.
 5. **Running commit.** After each deploy, check that the deployment's source commit hash equals the merged SHA, and that `/health` reports the same SHA where it is exposed. Smoke-test the production domain.
 6. **Native rollback.** Record the live deployment ID before the first change. Roll back with `POST /v2/apps/{id}/rollback` and `skip_pin: true`, against one of the last 10 successful deployments, or by redeploying an earlier deployment. Rollback restores code, not data. A database rollback is a separate, backup-verified procedure.

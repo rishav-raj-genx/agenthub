@@ -22,7 +22,7 @@ Copy this list and tick each item.
 
 - [ ] Read the repository's instructions and `git status`. Work in one repository only.
 - [ ] Run `node ../../scripts/detect-repository-profile.mjs <repo>` and `node ../../scripts/inventory-application-surfaces.mjs <repo>`. Confirm their output against navigation, routes and permissions, because both are static guesses.
-- [ ] Run the app with the repository's own commands and synthetic data, in a dedicated browser profile. Use the repository's Playwright. If it has none, drive any available browser by hand; do not install a harness.
+- [ ] Run the app (on E2B via `node scripts/e2b-run.mjs` unless it fits the local guard rail) with the repository's own commands and synthetic data, in a dedicated browser profile. Use the repository's Playwright. If it has none, drive any available browser by hand; do not install a harness.
 - [ ] List surfaces and roles, and give each surface a status: `Not applicable`, `Discovered`, `Shallow reviewed`, `Deep reviewed` or `Not reached`.
 - [ ] Pick the riskiest journeys. Exercise each through happy, empty, loading, error, permission and recovery states, then by keyboard and at narrow width.
 - [ ] Write the findings.
