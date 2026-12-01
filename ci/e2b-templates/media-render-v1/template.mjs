@@ -7,11 +7,11 @@ export const templateName = 'media-render-v1';
 export const template = Template()
   .fromTemplate('agenthub-work-v1')
   .setUser('root')
-  .setEnvs({ PLAYWRIGHT_BROWSERS_PATH: '/opt/pw' })
+  .setEnvs({ PLAYWRIGHT_BROWSERS_PATH: '/opt/pw', DEBIAN_FRONTEND: 'noninteractive' })
   .runCmd([
-    'apt-get update && apt-get install -y fontconfig fonts-dejavu-core && rm -rf /var/lib/apt/lists/*',
-    'pip install --break-system-packages pillow numpy',
-    'npm install -g playwright@latest',
-    'playwright install --with-deps chromium',
+    'apt-get update && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core fonts-liberation && rm -rf /var/lib/apt/lists/*',
+    'pip install --break-system-packages --no-cache-dir pillow numpy imageio-ffmpeg',
+    'npm install -g playwright@1.65.1 && playwright install --with-deps chromium && chmod -R a+rX /opt/pw',
+    'fc-cache -f',
   ])
   .setUser('user');

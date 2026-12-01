@@ -825,8 +825,9 @@
       },
       "mediaRenderFanOut": {
         "lane": "e2b",
-        "proven": null,
-        "note": "template ci/e2b-templates/media-render-v1; measured in founder-prep kit/FAST-LANE.md"
+        "proven": true,
+        "proof": "founder-prep kit/FAST-LANE.md 2026-12-01: ch05 830 s film, 91-111 s fan-out vs 270 s single box (about 3x), sha256-checked joins, failed segment re-rendered alone",
+        "note": "template ci/e2b-templates/media-render-v1; use 4 ffmpeg workers per 8 GiB box"
       },
       "desktopCapture1080p": {
         "lane": "e2b",
