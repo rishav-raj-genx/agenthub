@@ -27,7 +27,7 @@ Copy this list and tick each item. Report the command and its output for every c
 - [ ] Take the acceptance tests from the contract, or derive them from the request and label them Assumed.
 - [ ] Record the environment: revision, viewports, synthetic accounts, permissions.
 - [ ] Read when a journey needs a session: [authenticated acceptance](../../references/authenticated-acceptance.md). Prove sign-in, each role and denial backend-side.
-- [ ] Run the repository's type, lint, test and build commands. Run them on E2B (`node scripts/e2b-run.mjs --owner <project> -- <command>`, fan out shards) unless it is a single focused test that fits the local guard rail (free RAM 6 GB or more, nonpaged pool under 4 GB).
+- [ ] Run the repository's type, lint, test and build commands on E2B (`e2b-run.mjs`); locally, one focused test.
 - [ ] Drive each in-scope journey with Playwright, using role locators and ARIA snapshots. Capture console and network output.
 - [ ] Run axe, then test by hand with keyboard, zoom and a screen reader.
 - [ ] Compare visuals with `toHaveScreenshot`: animations disabled, dynamic content masked, fixed viewports. Report baseline diffs; route any baseline update to the builder.
