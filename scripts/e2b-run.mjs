@@ -184,6 +184,18 @@ function prefixed(write, name) {
 
 const live = new Set();
 
+// One tar per directory, shared by every job. Windows bsdtar reads "C:" as a path; GNU tar needs --force-local.
+function packDirectory(source, dir) {
+  source.packed ??= new Map();
+  if (!source.packed.has(dir)) {
+    const archive = join(source.temp, `put-${source.packed.size}.tar`);
+    const exe = process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+    execFileSync(exe, ['-cf', archive, '-C', dir, '.'], { windowsHide: true });
+    source.packed.set(dir, archive);
+  }
+  return source.packed.get(dir);
+}
+
 async function runJob(sdk, options, source, gate, label) {
   const { Sandbox, Secret } = sdk;
   const command = (options.script ? readFileSync(resolve(options.script), 'utf8') : options.command).replace(/\r\n/g, '\n');
@@ -204,8 +216,8 @@ async function runJob(sdk, options, source, gate, label) {
     for (const [from, to] of options.put) await box.files.write(to, createReadStream(resolve(from)));
     let n = 0;
     for (const [dir, to] of options.tar) {
-      const archive = join(source.temp, `${options.run}-put-${n++}.tar`);
-      execFileSync('tar', ['-cf', archive, '-C', resolve(dir), '.'], { windowsHide: true });
+      n++;
+      const archive = packDirectory(source, resolve(dir));
       await box.files.write(`/home/user/put-${n}.tar`, createReadStream(archive));
       const unpacked = await runCommand(box, `mkdir -p ${quote(to)} && tar -xf /home/user/put-${n}.tar -C ${quote(to)}`);
       if (unpacked.exitCode !== 0) throw new Error(`--tar ${dir}: ${unpacked.stderr}`);
