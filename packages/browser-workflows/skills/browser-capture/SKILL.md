@@ -3,7 +3,7 @@ name: browser-capture
 description: Use when the task requires an agent to produce browser footage, screen evidence and source assets for walkthroughs and narrated videos.
 ---
 
-Run product QA and recorded captures against a synthetic stack in an E2B box (`node scripts/e2b-run.mjs --owner <project> -- <command>`, synthetic data only, no production credentials). Desktop capture there (Xvfb 1920x1080, headed Chromium, ffmpeg x11grab, `desktop` template) is discovery-required until a proof is recorded. Use the Windows screen only for things that must see this PC.
+Run product QA and recorded captures against a synthetic stack in an E2B box (`node scripts/e2b-run.mjs --owner <project> -- <command>`, synthetic data only, no production credentials). Desktop capture there (Xvfb 1920x1080, headed Chromium, ffmpeg x11grab, `desktop` template) recorded a 1920x1080 30 fps take on `agenthub-work-v1` on 2026-12-01 (apt Xvfb, Playwright Chromium headed, ffmpeg x11grab); a real product stack there is not yet proven. Use the Windows screen only for things that must see this PC.
 
 Start with the background session launcher in `../browser-operate/SKILL.md`. Frame the workflow at the playback viewport. Inspect a screenshot after scrolling the decisive field into view; nested panels can clip their contents. Use bsk video --help to start, check, stop and save one authorized tab. Capture separate roles as separate takes. Use the task's own action log for reproducible agent traces. `bsk record start` is interactive and raises the window, so use it only during an explicit human handoff.
 

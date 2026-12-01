@@ -6,7 +6,7 @@ Look: the owner's reference film `hero-recording.mp4` (style reference only; it 
 
 ## Capture
 
-- CDP `Page.startScreencast` at the browser's own device scale, real frame timestamps, no `recordVideo`. Headless; E2B first (the Xvfb lane is discovery-required until a 1920x1080 proof is recorded), Daytona as fallback.
+- CDP `Page.startScreencast` at the browser's own device scale, real frame timestamps, no `recordVideo`. Headless; E2B first (the Xvfb lane recorded a 1920x1080 30 fps take on 2026-12-01; real product stacks are not yet proven there), Daytona as fallback.
 - Viewport by delivered ratio, at its own responsive layout, filling its frame edge to edge: `16:9` 1280x720 @2.5 (3200x1800 frames), `9:16` 405x720 @4 (touch), `4:5` 432x540 @4, `1:1` 720x720 @3. Zoom default 1.5 (range 1.3 to 1.8; portrait and square 1.15 to 1.35).
 - 2.5x is the 16:9 default because the browser then delivers 60 unique frames a second while the page animates; 3x manages 37 to 50. The gate fails a capture under 50 unique fps (median) or under a 30 fps floor.
 - A capture fails at record time when the document scrolls sideways at the recorded viewport (`horizontalOverflow` after every navigation and before the take ends), so a page that does not fit 405x720 never reaches a film.

@@ -3,7 +3,7 @@ name: browser-verify
 description: Use when the task requires an agent to test real user journeys, verify persistence, diagnose failed screens and replay reviewed recipes.
 ---
 
-Run journeys against a synthetic stack in an E2B box (`node scripts/e2b-run.mjs`) unless the check must see this PC; desktop capture there is discovery-required until proven.
+Run journeys against a synthetic stack in an E2B box (`node scripts/e2b-run.mjs`) unless the check must see this PC; a 1920x1080 desktop capture recorded there on 2026-12-01; real product stacks are not yet proven.
 
 Start with the background session launcher in `../browser-operate/SKILL.md` and give each parallel task its own session. Use isolated synthetic fixtures for mutations. Record app revision, starting role and record ID. Exercise the normal UI, wait for a meaningful result, reopen the same record, and compare fields. For multi-role workflows use separate profiles and verify each role independently. Test success, recovery and the expected restricted view as applicable.
 

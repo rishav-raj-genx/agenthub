@@ -19,6 +19,6 @@ The kit's Briefing composition was rendered this way on 2026-11-24 (90 frames at
 Screen-stage runs (`kit/screencast/render-stage.mjs`) use the same lane: one WebGL2 pass per frame, `--gl=swangle` on a box with no GPU, 60 fps. Measured 2026-11-25 on 8 vCPU: 432 frames at 1920x1080 in about 90 s. Capture and gates run on the box too (`tests/fixtures/screen-stage/proof-box.sh` is the whole proof; it was proven on a Daytona box).
 
 ## Capture
-Windows-only screen capture (a desktop app that exists only on the owner's PC) stays local. Headless browser and desktop capture goes to an E2B lane: Xvfb, headed Chromium and ffmpeg `x11grab`. That lane is discovery-required until a 1920x1080 proof is recorded.
+Windows-only screen capture (a desktop app that exists only on the owner's PC) stays local. Headless browser and desktop capture goes to an E2B lane: Xvfb, headed Chromium and ffmpeg `x11grab`. Proven 2026-12-01 on `agenthub-work-v1`: 1920x1080, 30 fps, 150 frames in 5 s, hash-checked download, 51 s including installing Xvfb and Chromium (a baked template removes the install). Not proven: a recording of the real product stack, cursor overlay and audio sync.
 
 If E2B is unavailable, use Daytona, then report the blocker. Do not start a droplet or VM, and do not render on this PC.
