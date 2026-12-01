@@ -502,7 +502,7 @@
         "browser-operate",
         "browser-verify"
       ],
-      "contentHash": "C9FDD33D17A77F63153E74D7387A0AE2B0BB943410D8B69BAD9320A698A49558",
+      "contentHash": "C131CB9CF730C2109F4A59EF831CB61B231E8610BD7402E9C6F8EDB364BD88DA",
       "hashBasis": "packages/browser-workflows",
       "status": "active-canonical",
       "hostMappings": [
@@ -869,7 +869,7 @@
         "produce",
         "finish"
       ],
-      "contentHash": "B3D7C2AF0163C55472BBD68E87E5C80B15BC44670860052103B8ECD5EF4214E7",
+      "contentHash": "0AF6B7A38032D77ADD0C4264C7D334ABE773BCA87C5A8190048C02C88FBE00E2",
       "hashBasis": "packages/media-studio",
       "status": "active-canonical",
       "hostMappings": [
@@ -1005,7 +1005,7 @@
       "managedSkillNames": [
         "dispatch"
       ],
-      "contentHash": "8F8DFB1B7B1DDE1AFBE007A02B3099EE57F832B968D7E0287175927A97164533",
+      "contentHash": "F9029FE9D2EC20378F061524B54AD5AA67EBD7B47801B1257269945BAD4261AC",
       "hashBasis": "packages/coding-agent-dispatch",
       "status": "active-canonical",
       "hostMappings": [

@@ -830,8 +830,9 @@
       },
       "desktopCapture1080p": {
         "lane": "e2b",
-        "proven": null,
-        "note": "Xvfb, headed Chromium, ffmpeg x11grab on the desktop template; no proof recorded yet"
+        "proven": true,
+        "proof": "2026-12-01 agenthub-work-v1: Xvfb 1920x1080, headed Chromium, ffmpeg x11grab 30 fps, 150 frames, sha256-checked download, 51 s with installs",
+        "note": "a real product stack, cursor overlay and audio sync are not yet proven in a box"
       },
       "androidBuild": {
         "lane": "e2b",
