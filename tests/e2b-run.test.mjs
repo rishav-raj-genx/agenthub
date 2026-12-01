@@ -78,10 +78,10 @@ test('create gate spaces creations', async () => {
 
 test('checkout command depends on the ref and archive mode', () => {
   const head = setupCommandFor(parseArgs(['--owner', 'p', '--', 'true']), 'abc');
-  assert.match(head, /git clone -q /home/user/src.bundle/);
+  assert.ok(head.includes("git clone -q /home/user/src.bundle"));
   const ref = setupCommandFor(parseArgs(['--owner', 'p', '--ref', 'origin/main', '--', 'true']), 'abc');
   assert.match(ref, /git init -q/);
-  assert.match(ref, /fetch -q /home/user/src.bundle/);
+  assert.ok(ref.includes("fetch -q /home/user/src.bundle"));
   assert.match(setupCommandFor(parseArgs(['--owner', 'p', '--archive', '--', 'true']), 'abc'), /tar -xf/);
 });
 
