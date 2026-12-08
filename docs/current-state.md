@@ -27,9 +27,9 @@ What is true of AgentHub now. Keep this page to one screen: replace a line when 
 
 ## Compute and CI
 
-- Heavy work prefers E2B: `node scripts/e2b-run.mjs --owner <project> -- <command>`. Use `--archive` for a committed snapshot without Git history, with the source revision available as `E2B_SOURCE_REVISION`. Use Daytona for workloads E2B cannot satisfy.
+- Heavy work prefers E2B: `node scripts/e2b-run.mjs --owner <project> -- <command>`. Use `--archive` for a committed snapshot without Git history, with the source revision available as `E2B_SOURCE_REVISION`. If E2B cannot, pick Daytona or AWS by lower cost for that job.
 - [Reusable Linux CI and Kubernetes checks](runbooks/e2b-ci.md) use the caller's committed source. The coding-agent dispatch plugin owns sandbox handoff, MCP gateway access and Archil mounts. The product plugin runs [analysis and charts](../packages/product/references/e2b-analysis.md) in E2B Code Interpreter.
-- Inference gateway: `registry/inference-providers.json` lists its model (`qwen4-35b-uncensored`) and hosts; `scripts/daytona-inference` holds the gateway code. See [aws-qwen4-inference.md](./runbooks/aws-qwen4-inference.md) for measured behavior, host routes and operating limits.
+- Inference gateway: `registry/inference-providers.json` lists its model (`qwen4-35b-uncensored`) and hosts; `scripts/daytona-inference` holds the gateway code. Public pointer: [aws-qwen4-inference.md](./runbooks/aws-qwen4-inference.md). Operator routes and recovery live in the private overlay.
 - Pull-request CI runs on GitHub-hosted runners (`.github/workflows/ci.yml`). [`ci/codebuild`](./runbooks/codebuild-pr-ci.md) is an unadopted template (CORE-26).
 
 ## Known constraints
