@@ -510,7 +510,7 @@
         "browser-operate",
         "browser-verify"
       ],
-      "contentHash": "7A528D353B203217E0E104470039BFF62EA4319C408044A93664F2DFE5731552",
+      "contentHash": "8CFD8CEB99EDFC545CA1D7924EF688BFFAC9E66B5489AC4312A9FCB75BD21556",
       "hashBasis": "packages/browser-workflows",
       "status": "active-canonical",
       "hostMappings": [
@@ -629,7 +629,7 @@
       "owner": "handoff",
       "capabilityType": "plugin+skills",
       "canonicalSource": "packages/product",
-      "contentHash": "3DD105ED74227D1FEF82884588F769B49818D224B221FFB9C5D41B7D0D2A8123",
+      "contentHash": "6703ACD3663E1537EABFCB0829B4C17EFAD6FCA2878C44EA63A3DB7CCC7BDC16",
       "hashBasis": "packages/product",
       "status": "active-canonical",
       "notes": "Owns the product skills audit, design, build, verify, demo, engineer, route and user-qa, and the reviewer agent (2.1.2, no hooks). route reads the checkout instructions and docs/architecture/portfolio-routes.md, then picks one existing lane. Product names stay out of this package. design, build and verify (and the reviewer) load references/ui-standard.md, the UI rules (controls, density, layout, hero and 3D checks; the repository design system wins) with scripts/check-ui-rules.mjs as its static check. verify and demo load references/authenticated-acceptance.md, which carries the session, role, denial and data-boundary evidence an authenticated journey needs; the fleet's provider-specific contract stays in docs/runbooks/clerk-auth.md. Also owns the cross-portfolio execution-controls kit (kits/execution-controls: approval-capsule/v1 and receipt/v1 with OpenTelemetry GenAI span mapping; TypeScript and Python reference implementations held to shared vectors) and the demo-harness/v1 contract (kits/demo-harness: demo/harness.json, one-command reset, synthetic-data label, deployed-SHA endpoint, product-owned smoke spec; scripts/demo-stack.mjs windowless runner; scripts/validate-demo-harness.mjs). Products vendor the kit with scripts/vendor-execution-controls.mjs and check drift with --check. Capture code stays in media-studio, whose scaffold reads harness.json read-only.",
@@ -863,7 +863,7 @@
       "notes": "Canonical owner of the closed mobile-development contract, both recognizable loose skills, the source public contract at packages/mobile-development/mobile.ps1, the AgentHub-managed deployed runtime package, and registry/mcps.json#appium-mobile. Guest runtime expectations live in registry/mobile-development.json; product eligibility and identity remain solely in registry/mobile-scope.json.",
       "hostScopeNote": "All active coding hosts map both skills and the fleet-managed catalog. Claude, Codex, Cursor and Grok carry the pinned mobile MCPs in the native plugin, matching registry/mcps.json. No host persists a direct copy in its default MCP configuration.",
       "hostMappingsNote": "The MCP component records native plugin delivery for the four supported hosts. The host manages each enabled plugin connection and its lifetime. Skill and catalog consumers can use the remote Android worker without starting either mobile MCP.",
-      "contentHash": "6B3B9835A34F801DD5330C9AD1F150F2CAD21A3ED0BB3A871B1ED46C4CE6574E"
+      "contentHash": "026718C02D7605537B4F611D38420759563FB6E63F607807CD29F9B4AB76F048"
     },
     {
       "id": "media-studio",
@@ -876,7 +876,7 @@
         "produce",
         "finish"
       ],
-      "contentHash": "B767B0835056E687B0FD96F9E10918DE95EC3D6574A05D2E30FA0923B412310A",
+      "contentHash": "CB1BFAB6A7DB4CA5DDCDB6F2AA056318DA49DC5E212D184D684FF7BAE2A958DA",
       "hashBasis": "packages/media-studio",
       "status": "active-canonical",
       "hostMappings": [
@@ -1011,7 +1011,7 @@
       "managedSkillNames": [
         "dispatch"
       ],
-      "contentHash": "3E177DF4249A4AE88E8B84A4ECF224464FA864525230DDF99A6A52B87C8B8272",
+      "contentHash": "2A3D7692E3DB59D5FABC613CCF9B11B6A81B32A1E690744266A3DC634E4712AB",
       "hashBasis": "packages/coding-agent-dispatch",
       "status": "active-canonical",
       "hostMappings": [

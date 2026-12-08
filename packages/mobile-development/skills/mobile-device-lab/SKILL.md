@@ -12,9 +12,9 @@ description: "Drives real iPhones and Android devices (Mobile MCP) and emulators
 3. Return the device, app identity, smoke verdict, evidence path, and cleanup result.
 4. If preflight, lease, or app identity fails, stop before driving the device and record the blocker.
 
-**E2B for everything possible** (Android-in-container via `android-16`, Gradle/APK templates, browser/e2e). Retrieve evidence then kill the sandbox. See [E2B Android](https://docs.e2b.dev/use-cases/android). If E2B cannot: **Daytona or AWS — whichever costs less**. Cloudflare is **DNS only**, not compute.
+Prefer an **authorized Linux sandbox** for Android-in-container (`android-16`), Gradle/APK templates, and browser/e2e. Retrieve evidence then kill the sandbox. See [E2B Android](https://docs.e2b.dev/use-cases/android) and `references/compute.md`. Overflow providers are compared on complete job cost. Operator preference order lives in the private overlay.
 
-iOS/macOS is not E2B: use **ondemand-mac** (`references/mac.md`, `compute.md`). Short jobs = per-second/minute Mac vendors; longer = cheaper of Daytona Mac vs AWS Mac with owner price OK (`mac-daytona.md`). No DigitalOcean/forge/local VMs.
+iOS/macOS is not a Linux-sandbox lane: use **ondemand-mac** (`references/mac.md`, `compute.md`). Short jobs = per-second/minute Mac vendors or funded CI; longer = compare authorized Mac reservations with owner price OK (`mac-daytona.md`).
 
 ```powershell
 $mobile = "$env:LOCALAPPDATA\AgentHub\capabilities\mobile-development\mobile.ps1"
@@ -51,7 +51,7 @@ Hold the lease around anything that mutates a shared emulator or Simulator: buil
 
 ## References
 
-- `references/compute.md`. Cost ladder: E2B first; else Daytona vs AWS by cost; Mac = ondemand-mac (`mac.md`). Cloudflare = DNS only.
+- `references/compute.md`. Portable compute ladder; operator exclusions in the private overlay. Mac = ondemand-mac (`mac.md`).
 - `references/mac.md`. Read before any iOS, Simulator or Xcode work: vendor choice, spin/destroy.
 - `references/mac-daytona.md`. Read before proposing a paid Daytona Mac day and for prior Mac test results.
 - `references/inner-loop.md`. Read when choosing rebuild vs reload, building or syncing the app under test, build speed, test tools, or web targets.

@@ -37,4 +37,4 @@ await withArchil({
 });
 ```
 
-The helper mounts and unmounts around the callback. The caller owns sandbox lifecycle. For concurrent writers, follow Archil's shared-disk checkout model and verify synchronization before terminating the sandbox. Use the sandbox data boundary in `agenthub-private/guidance/operations.md` when selecting data and credentials.
+The helper mounts and unmounts around the callback. The caller owns sandbox lifecycle. For concurrent writers, follow Archil's shared-disk checkout model and verify synchronization before terminating the sandbox. Use synthetic or public data unless a private overlay policy explicitly authorizes a narrower scope.

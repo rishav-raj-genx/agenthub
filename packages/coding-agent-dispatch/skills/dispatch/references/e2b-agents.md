@@ -1,11 +1,13 @@
 # E2B coding agents and handoff
 
-Use the private E2B wrapper and the approved workspace route in
-`agenthub-private/guidance/operations.md`. Select an agent whose account and
-execution route are already authorized. A published template does not establish
-account access or enable a disabled host. The existing E2B runner transfers
-committed HEAD only, creates a fresh sandbox, streams output, retrieves files
-named by `--get`, checks their hashes and kills the sandbox at the end.
+Use the public runner `scripts/e2b-run.mjs` (or `AGENTHUB_E2B_LAUNCHER` when an
+operator overlay supplies a PowerShell wrapper). Operator workspace policy and
+account routing live in the private overlay when present. Select an agent whose
+account and execution route are already authorized. A published template does
+not establish account access or enable a disabled host. The existing E2B runner
+transfers committed HEAD only, creates a fresh sandbox, streams output,
+retrieves files named by `--get`, checks their hashes and kills the sandbox at
+the end.
 
 For repository-wiki work with Codex, Claude Code, OpenCode, Cursor,
 Antigravity, GitHub Copilot CLI or Kiro, add `--openwiki` to the one-shot
@@ -62,10 +64,11 @@ exit "$agent_exit"
 Pass the absolute paths of the job and handoff script to the runner:
 
 ```powershell
-pwsh -NoProfile -File C:/Repos/shmindmaster/agenthub-private/scripts/e2b-run.ps1 `
+node <AgentHub>/scripts/e2b-run.mjs `
   --owner <project> --repo <repo> --template <agent-template> `
   --put <skill-dir>/e2b-handoff.sh=/tmp/e2b-handoff.sh `
   --get /tmp/handoff.tar.gz=<local-output>/handoff.tar.gz --script <job-script>
+# Optional: $env:AGENTHUB_E2B_LAUNCHER = <overlay e2b-run.ps1>
 ```
 
 The runner retrieves the bundle after a normal nonzero exit as well as success.
@@ -82,10 +85,14 @@ Set `--minutes` to the required running timeout up to 120. Paused sandboxes stay
 allocated until explicitly terminated, so track and finish each session.
 
 ```powershell
-$session = 'C:/Repos/shmindmaster/agenthub-private/scripts/e2b-session.ps1'
-pwsh -NoProfile -File $session start --owner <project> --run <run-id> --repo <repo> --template <template> --minutes 120 --pause
-pwsh -NoProfile -File $session run --owner <project> --run <run-id> --id <sandbox-id> --minutes 120 --script <task-script> --pause
-pwsh -NoProfile -File $session run --owner <project> --run <run-id> --id <sandbox-id> --minutes 120 --script <follow-up-script> --finish
+# Public Node session launcher (paused retention bounded — see e2b-session.mjs):
+node <AgentHub>/packages/coding-agent-dispatch/skills/dispatch/e2b-session.mjs start `
+  --owner <project> --run <run-id> --repo <repo> --template <template> --minutes 120 --pause
+# Optional overlay wrapper: $env:AGENTHUB_E2B_SESSION or private scripts/e2b-session.ps1
+node <AgentHub>/packages/coding-agent-dispatch/skills/dispatch/e2b-session.mjs run `
+  --owner <project> --run <run-id> --id <sandbox-id> --minutes 120 --script <task-script> --pause
+node <AgentHub>/packages/coding-agent-dispatch/skills/dispatch/e2b-session.mjs run `
+  --owner <project> --run <run-id> --id <sandbox-id> --minutes 120 --script <follow-up-script> --finish
 ```
 
 `run` supports repeatable `--put <local>=<sandbox>` and `--get

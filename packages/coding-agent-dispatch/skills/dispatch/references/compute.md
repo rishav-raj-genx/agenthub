@@ -1,23 +1,29 @@
 ﻿# On-demand compute lanes
 
-Owner direction 2026-12-08:
+Select by required OS/architecture, toolchain, GUI needs, network/data scope,
+deadline, and total expected cost. Prefer already-authorized resources when
+suitable. Verify the provider's actual account/API/template support before use.
 
-1. **E2B for everything it can do** (Linux, agents, builds, tests, browser, Android-in-container, analysis). Spin → work → destroy.
-2. If E2B cannot: pick **Daytona or AWS**, whichever is **cheaper for that job** (compare before spend). Destroy when done.
-3. **Mac / Xcode / Simulator:** E2B cannot run macOS. Use **ondemand-mac** (per-second/minute Mac vendors) for short jobs; for longer Mac needs compare **Daytona Mac vs AWS EC2 Mac** and take the cheaper option (owner price OK for 24h Mac hosts). See `mac.md`.
-4. **Cloudflare = DNS only** (zones/records). Not compute.
-5. No local VMware/WSL/Docker. No DigitalOcean / forge hosts.
+**Operator preference order, spend caps, and provider exclusions live in the
+private overlay** — do not hard-code maintainer-specific bans or a single
+vendor preference into this portable file.
 
-Context7 / Linear credits are not VM hosts.
+1. **Linux agents, builds, tests, analysis, Docker/Compose, isolated browser/Linux desktop** — use an authorized Linux sandbox provider that fits the job; destroy when done.
+2. **If that lane cannot** — compare authorized overflow providers on complete job cost, then destroy when done.
+3. **Mac / Xcode / Simulator** — real Apple capacity only. Prefer already-funded CI macOS for short non-interactive builds; compare full reservation cost for interactive/desktop work. See `mac.md` / `mac-daytona.md`.
+4. **DNS / edge products** are not compute hosts unless the task is explicitly DNS.
+5. **Operator workstation** — lightweight orchestration and approved signed-in browser/desktop bridges only; do not treat local VMs/WSL/Docker as the default heavy lane.
+
+Documentation and issue-tracker credits are not VM hosts.
 
 ## Destroy
 
-Kill sandboxes/sessions in the same turn after artifacts. No idle paid Macs. No auto-renew Daytona Mac days without owner approval.
+Kill sandboxes/sessions in the same turn after artifacts. No idle paid Macs. No auto-renew reserved Mac days without owner approval.
 
 ## Foreground Windows GUI worker
 
 Physical mouse/keyboard takeover (drag, hover, stubborn native dialogs, apps that reject UIA) does **not** run on the interactive desktop beside the owner.
 
-- Queue one foreground GUI job at a time on a **dedicated Windows worker** (Daytona/AWS Windows desktop or an approved on-demand Windows VM).
-- Prefer **cua-driver** background/UIA on this PC first; escalate to the worker only when background delivery fails or the task requires SendInput-style control.
+- Queue one foreground GUI job at a time on a **dedicated Windows worker** (authorized remote Windows desktop).
+- Prefer **cua-driver** background/UIA on the interactive PC first; escalate to the worker only when background delivery fails or the task requires SendInput-style control.
 - Do not install Windows-MCP or Terminator as fleet defaults on the interactive PC.

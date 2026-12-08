@@ -336,15 +336,12 @@ try {
             if ($apkPath.Contains('=') -or $destination.Contains('=')) { throw 'APK and screenshot paths cannot contain =.' }
             $source = if ($env:AGENTHUB_SOURCE) { $env:AGENTHUB_SOURCE } else { [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..')) }
             $runner = Join-Path $source 'scripts/e2b-run.mjs'
-            if (-not $env:AGENTHUB_SOURCE -and -not (Test-Path -LiteralPath $runner -PathType Leaf) -and (Test-Path -LiteralPath 'C:/Repos/shmindmaster/agenthub/scripts/e2b-run.mjs' -PathType Leaf)) {
-                $source = 'C:/Repos/shmindmaster/agenthub'
-                $runner = Join-Path $source 'scripts/e2b-run.mjs'
-            }
             if (-not (Test-Path -LiteralPath $runner -PathType Leaf)) { throw 'Set AGENTHUB_SOURCE to an AgentHub checkout containing scripts/e2b-run.mjs.' }
-            $wrapper = if ($env:AGENTHUB_E2B_LAUNCHER) { $env:AGENTHUB_E2B_LAUNCHER } else { 'C:/Repos/shmindmaster/agenthub-private/scripts/e2b-run.ps1' }
+            # Public default: node scripts/e2b-run.mjs. Optional overlay launcher via AGENTHUB_E2B_LAUNCHER.
+            $wrapper = $env:AGENTHUB_E2B_LAUNCHER
             $run = "set -eu`nadb connect 127.0.0.1:5555`nadb -s 127.0.0.1:5555 install /tmp/agenthub-app.apk`nactivity=`$(adb -s 127.0.0.1:5555 shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $package | tail -1 | tr -d '\r')`nadb -s 127.0.0.1:5555 shell am start -W -n `"`$activity`"`nsleep 2`nadb -s 127.0.0.1:5555 shell dumpsys activity activities | grep -F 'topResumedActivity=' | grep -F '$package/'`nadb -s 127.0.0.1:5555 exec-out screencap -p > /tmp/agenthub-screen.png"
             $runArgs = @('--owner', [string]$product.productId, '--repo', $source, '--archive', '--template', 'android-16', '--minutes', '10', '--put', "$apkPath=/tmp/agenthub-app.apk", '--get', "/tmp/agenthub-screen.png=$destination", '--', $run)
-            if (Test-Path -LiteralPath $wrapper -PathType Leaf) {
+            if ($wrapper -and (Test-Path -LiteralPath $wrapper -PathType Leaf)) {
                 $hostExe = (Get-Process -Id $PID).Path
                 & $hostExe -NoProfile -File $wrapper @runArgs
             } else {

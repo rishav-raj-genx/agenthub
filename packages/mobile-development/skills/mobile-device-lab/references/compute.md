@@ -1,8 +1,9 @@
-﻿# On-demand compute lanes
+﻿# On-demand compute lanes (mobile)
 
-1. **E2B** for everything possible (incl. Android-in-container).
-2. Else **Daytona or AWS** — whichever costs less for the job.
-3. **Mac/iOS:** ondemand-mac vendors for short jobs; Daytona Mac vs AWS Mac = cheaper wins (owner OK for 24h hosts). See `mac.md`.
-4. **Cloudflare = DNS only.** No DigitalOcean/forge. No local VMs/WSL/Docker.
+Portable ladder — full detail in coding-agent-dispatch `references/compute.md`.
+Operator preference order and exclusions live only in the private overlay.
 
-Full ladder: coding-agent-dispatch `references/compute.md`.
+1. **Authorized Linux sandbox** for everything it can do (including Android-in-container).
+2. Else **authorized overflow providers** — compare complete job cost.
+3. **Mac/iOS:** ondemand-mac / funded CI for short jobs; compare authorized Mac reservations for longer work. See `mac.md`.
+4. DNS/edge products are not Mac/mobile compute. Operator workstation is not the default heavy lane.

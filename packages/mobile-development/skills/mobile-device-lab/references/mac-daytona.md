@@ -2,9 +2,9 @@
 
 Default Mac lane is **ondemand-mac** (short per-second/minute vendors). Daytona Mac is a **24h prepaid** option — compare **list price vs AWS EC2 Mac** for the same window and take the **cheaper**; **owner must approve** the dollar amount before buy/renew.
 
-E2B cannot do macOS. Cloudflare is DNS only. No DigitalOcean/forge. No local VMware.
+Linux sandboxes cannot do macOS. Operator-specific provider bans and cost IDs live in the private overlay (`guidance/mac-daytona.md` when present).
 
-**Status (historical 2026-11-24):** `m4pro-12c-24g` built two Expo Simulator apps successfully. Org key `DAYTONA_API_KEY`; `scripts/daytona_mac.py` enforces `DAYTONA_MAC_ORG`. Private cost IDs: `guidance/mac-daytona.md`.
+**Status (historical 2026-11-24):** `m4pro-12c-24g` built two Expo Simulator apps successfully. Org key `DAYTONA_API_KEY`; `scripts/daytona_mac.py` enforces `DAYTONA_MAC_ORG`.
 
 ## Rules
 

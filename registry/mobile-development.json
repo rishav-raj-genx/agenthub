@@ -51,12 +51,12 @@
   "daytonaLane": {
     "recordedOn": "2026-11-24",
     "updatedOn": "2026-12-08",
-    "supersedes": "DigitalOcean/forge and local VMware/WSL/Docker retired. Policy 2026-12-08: E2B for everything possible; else Daytona vs AWS by lower cost; Mac via ondemand-mac (short) or cheaper of Daytona Mac vs AWS Mac (owner OK for 24h). Cloudflare = DNS only.",
+    "supersedes": "Legacy local-VM and retired forge Mac lanes removed 2026-12-08. Portable ladder: authorized Linux sandbox first; overflow by complete job cost; Mac via ondemand/CI or authorized Mac reservation. Operator exclusions live in the private overlay.",
     "linux": {
-      "route": "E2B first (agenthub-private/scripts/e2b-run.ps1). If E2B cannot: Daytona or AWS — pick the cheaper job. Cloudflare is DNS, not compute.",
-      "platform": "E2B primary; Daytona v2 or AWS as cost-based overflow.",
-      "androidBuild": "E2B Android SDK templates first.",
-      "androidEmulator": "E2B android-16 first. No WSL/Docker on this PC."
+      "route": "Authorized Linux sandbox via public scripts/e2b-run.mjs (or AGENTHUB_E2B_LAUNCHER). Overflow: authorized Daytona or AWS by complete job cost. Operator exclusions live in the private overlay.",
+      "platform": "Authorized Linux sandbox primary; Daytona or AWS as cost-based overflow.",
+      "androidBuild": "Authorized Android SDK sandbox templates first.",
+      "androidEmulator": "Authorized android sandbox templates first. Operator workstation is not the default heavy lane."
     },
     "macos": {
       "current": "packages/mobile-development/skills/mobile-device-lab/references/mac.md",

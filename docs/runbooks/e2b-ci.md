@@ -28,7 +28,8 @@ AgentHub's Linux core, package, documentation, and doctor jobs use E2B for trust
 Run a repository command from the personal workspace using the approved wrapper:
 
 ```powershell
-pwsh -NoProfile -File C:/Repos/shmindmaster/agenthub-private/scripts/e2b-run.ps1 --owner agenthub --repo C:/Repos/shmindmaster/agenthub --template agenthub-work-v1 --minutes 20 -- node --test tests/e2b-run.test.mjs
+node scripts/e2b-run.mjs --owner agenthub --repo . --template agenthub-work-v1 --minutes 20 -- node --test tests/e2b-run.test.mjs
+# Optional operator wrapper: $env:AGENTHUB_E2B_LAUNCHER
 ```
 
 For a disposable Kubernetes cluster, use the wrapper with `--template e2b/k3s --script ci/e2b/k3s-smoke.sh`. A script can deploy and test manifests after the readiness steps. Add `--get /remote/file=local-file` for each artifact that must survive sandbox termination. The runner sends committed HEAD, so commit changes before a run and inspect its printed revision.
