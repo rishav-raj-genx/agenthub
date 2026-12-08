@@ -863,7 +863,7 @@
       "notes": "Canonical owner of the closed mobile-development contract, both recognizable loose skills, the source public contract at packages/mobile-development/mobile.ps1, the AgentHub-managed deployed runtime package, and registry/mcps.json#appium-mobile. Guest runtime expectations live in registry/mobile-development.json; product eligibility and identity remain solely in registry/mobile-scope.json.",
       "hostScopeNote": "All active coding hosts map both skills and the fleet-managed catalog. Claude, Codex, Cursor and Grok carry the pinned mobile MCPs in the native plugin, matching registry/mcps.json. No host persists a direct copy in its default MCP configuration.",
       "hostMappingsNote": "The MCP component records native plugin delivery for the four supported hosts. The host manages each enabled plugin connection and its lifetime. Skill and catalog consumers can use the remote Android worker without starting either mobile MCP.",
-      "contentHash": "A0CA6F24380ACA2D2D4DBD61DA71C2CCE641F7ABB28CD713FE19E1C228826221"
+      "contentHash": "026718C02D7605537B4F611D38420759563FB6E63F607807CD29F9B4AB76F048"
     },
     {
       "id": "media-studio",
