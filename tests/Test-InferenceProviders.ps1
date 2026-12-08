@@ -154,6 +154,63 @@ assert [t["type"] for t in mixed["tools"]] == ["function", "namespace"] and mixe
 hosted_only = q4({"input": "x", "tools": [{"type": "web_search"}], "tool_choice": "required"})
 assert "tools" not in hosted_only and "tool_choice" not in hosted_only, hosted_only
 
+# Codex long-session / Multi-Agent V2: rewrite agent_* Responses items for vLLM.
+codex_hist = normalize_reasoning_payload(
+    {
+        "model": "qwen4-35b-uncensored",
+        "input": [
+            {"type": "message", "role": "user", "content": "ping"},
+            {"type": "agent_message", "text": "prior assistant reply"},
+            {
+                "type": "agent_message",
+                "author": "/root",
+                "recipient": "/root/child",
+                "content": [
+                    {"type": "input_text", "text": "Task header"},
+                    {"type": "encrypted_content", "encrypted_content": "Do the work"},
+                ],
+            },
+            {
+                "type": "agent_reasoning",
+                "summary": [{"type": "summary_text", "text": "plan"}],
+            },
+            {"type": "message", "role": "user", "content": "continue"},
+        ],
+    },
+    call_type="responses",
+)
+assert [i["type"] for i in codex_hist["input"]] == [
+    "message",
+    "message",
+    "message",
+    "reasoning",
+    "message",
+], codex_hist
+assert codex_hist["input"][1]["role"] == "assistant"
+assert codex_hist["input"][1]["content"][0]["text"] == "prior assistant reply"
+assert codex_hist["input"][2]["role"] == "user"
+assert [p["text"] for p in codex_hist["input"][2]["content"]] == ["Task header", "Do the work"]
+assert codex_hist["input"][3]["content"][0]["text"] == "plan"
+# Real Fernet ciphertext must not be promoted into plaintext parts.
+fernet = normalize_reasoning_payload(
+    {
+        "model": "qwen4-35b-uncensored",
+        "input": [
+            {
+                "type": "agent_message",
+                "author": "/root",
+                "recipient": "/root/child",
+                "content": [
+                    {"type": "encrypted_content", "encrypted_content": "gAAAAA-not-real-but-prefixed"},
+                ],
+            }
+        ],
+    },
+    call_type="responses",
+)
+assert fernet["input"][0]["type"] == "message"
+assert fernet["input"][0]["content"] == [{"type": "input_text", "text": ""}], fernet
+
 sys.path.insert(0, str(repo / "scripts/daytona-inference"))
 import gpu
 
