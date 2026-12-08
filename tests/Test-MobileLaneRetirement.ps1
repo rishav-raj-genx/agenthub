@@ -68,7 +68,7 @@ Report 'mac.md / mac-daytona.md / compute.md exist and SKILL.md points at them' 
 ) 'Mac lane docs or SKILL links are missing or still use old filenames.'
 
 # 4. No DigitalOcean/forge Mac leftovers outside the mac lane docs.
-$forbid = '(?i)forge\.shtrial|/opt/forge|forge guest|retired-do-host|dockurr/macos|/opt/macos/compose'
+$forbid = '(?i)forge\.[a-z0-9-]+\.com|/opt/forge|forge guest|retired-do-host|dockurr/macos|/opt/macos/compose'
 $macFiles = @('references[\\/]mac\.md$', 'references[\\/]mac-daytona\.md$', 'references[\\/]compute\.md$', 'references[\\/]lab-operations\.md$', 'references[\\/]mobile-mcp\.md$', 'mobile-device-lab[\\/]SKILL\.md$', 'MobileLabGuest\.psm1$', '^mobile\.ps1$') -join '|'
 $hits = @(Get-ChildItem -LiteralPath $packageRoot -Recurse -File -Force |
     Where-Object { $_.FullName -notmatch '[\/](node_modules|fixtures)[\/]' } |

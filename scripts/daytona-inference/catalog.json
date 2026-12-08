@@ -13,9 +13,10 @@
     "weightsMountPath": "/mnt/opencode-weights",
     "mediaVolumeName": "agenthub-media-weights",
     "mediaMountPath": "/mnt/media-weights",
-    "gatewayBaseUrl": "https://inference.shtrial.com/v1",
-    "gatewayMediaUrl": "https://inference.shtrial.com/v1/media",
-    "gatewayAdminUrl": "https://inference.shtrial.com",
+    "gatewayBaseUrl": "https://inference.example.invalid/v1",
+    "gatewayMediaUrl": "https://inference.example.invalid/v1/media",
+    "gatewayAdminUrl": "https://inference.example.invalid",
+    "comfyHost": "comfy.example.invalid",
     "modelHostingAuthorization": {
       "recordedOn": "2026-11-25",
       "ownerInstruction": "I had only authorized two daytona amd gpu sandboxes and nothing else for model hosting and integrations",
@@ -123,8 +124,8 @@
     "engineering": {
       "sandboxName": "agenthub-engineering",
       "legacySandboxNames": [],
-      "modelRepo": "DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF",
-      "modelFile": "Qwen3.8-27B-TBrill-TurboFCFusion-735-882-Here-Uncen-NEO-CODER-MAX-MTP-Q8_0.gguf",
+      "modelRepo": "example-org/Qwen3.8-27B-GGUF",
+      "modelFile": "Qwen3.8-27B-Q8_0.gguf",
       "modelMmproj": "mmproj-BF16.gguf",
       "nativeRepo": "amd/Qwen3.8-27B-Quark-AWQ-MXFP4",
       "nativeDraftRepo": "incoai/Qwen3.8-27B-DFlash2",
@@ -134,13 +135,13 @@
       "toolCallParser": "qwen3_coder",
       "reasoningParser": "qwen3",
       "aiter": true,
-      "flagshipRepo": "DavidAU/Inkling-2-Mini-26B-Heretic-Uncensored-Turbo-Brilliance-50X-V2-AGI-NEO-GGUF",
-      "flagshipFile": "Inkling-2-Mini-26B-Heretic-Uncensored-Turbo-Brilliance-50X-V2-AGI-NEO-Q8_0.gguf",
+      "flagshipRepo": "example-org/Inkling-2-Mini-26B-GGUF",
+      "flagshipFile": "Inkling-2-Mini-26B-Q8_0.gguf",
       "flagshipMmproj": "mmproj-BF16.gguf",
       "flagshipVision": true,
       "flagshipEnabled": false,
       "flagshipPrecision": "Q8_0",
-      "flagshipNote": "Deferred by the implementation playbook: the recipe launches no second server (FLAGSHIP_ENABLED=0) and the weights stay on the volume. Separately, the native checkpoint OpenUncensored/Inkling-2-Mini-Uncensored is Inkling2LoopForConditionalGeneration (model_type inkling2_loop), which the installed vLLM does not implement. Inkling retired fleet-wide: Qwen4-35B-A3B-Uncensored on the AWS Ohio Spot worker behind inference.shtrial.com is the preferred private model.",
+      "flagshipNote": "Deferred by the implementation playbook: the recipe launches no second server (FLAGSHIP_ENABLED=0). The native checkpoint is model_type inkling2_loop, which the installed vLLM does not implement.",
       "engine": "dual",
       "port": 8003,
       "flagshipPort": 8002,
@@ -151,13 +152,13 @@
         "MI355X"
       ],
       "servedAliases": [
-        "qwen3.8-27b-unc-q8"
+        "qwen3.8-27b-q8"
       ],
       "flagshipAliases": [
-        "inkling2-min-26b-unc-q8-128k"
+        "inkling2-min-26b-q8-128k"
       ],
-      "primaryServedModelName": "qwen3.8-27b-unc-q8",
-      "flagshipServedModelName": "inkling2-min-26b-unc-q8-128k",
+      "primaryServedModelName": "qwen3.8-27b-q8",
+      "flagshipServedModelName": "inkling2-min-26b-q8-128k",
       "reasoningDefault": "medium",
       "reasoningSupported": [
         "low",
@@ -193,7 +194,7 @@
     "media": {
       "sandboxName": "agenthub-media",
       "legacySandboxNames": [],
-      "modelRepo": "chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized",
+      "modelRepo": "Comfy-Org/Qwen-Image_ComfyUI",
       "engine": "media-lab",
       "port": 8189,
       "diskGb": 512,
@@ -221,7 +222,7 @@
       "legacySandboxNames": [
         "opencode-specialist"
       ],
-      "modelRepo": "orcarouter/Qwen3.8-27B-Uncensored-FP8",
+      "modelRepo": "example-org/Qwen3.8-27B-FP8",
       "optionalBf16Repo": "Qwen/Qwen3.8-27B",
       "engine": "vllm",
       "port": 8001,
@@ -237,9 +238,9 @@
         "H100"
       ],
       "servedAliases": [
-        "qwen3.8-27b-unc-q8"
+        "qwen3.8-27b-q8"
       ],
-      "primaryServedModelName": "qwen3.8-27b-unc-q8",
+      "primaryServedModelName": "qwen3.8-27b-q8",
       "reasoningDefault": "medium",
       "reasoningSupported": [
         "low",
@@ -324,7 +325,7 @@
       "legacySandboxNames": [
         "opencode-flagship"
       ],
-      "modelRepo": "orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF",
+      "modelRepo": "example-org/Qwen3.8-Flash-Next-GGUF",
       "engine": "llama.cpp",
       "port": 8002,
       "diskGb": 512,
@@ -338,9 +339,9 @@
       ],
       "defaultQuantization": "Q8_0",
       "servedAliases": [
-        "inkling2-min-26b-unc-q8-128k"
+        "inkling2-min-26b-q8-128k"
       ],
-      "primaryServedModelName": "inkling2-min-26b-unc-q8-128k",
+      "primaryServedModelName": "inkling2-min-26b-q8-128k",
       "reasoningDefault": "medium",
       "reasoningSupported": [
         "low",
@@ -411,15 +412,15 @@
   "mediaCatalog": {
     "authorizationProfiles": {
       "research": {
-        "description": "Aug-Nov 2026 community uncensored/abliterated checkpoints for lab/personal/evaluation outputs.",
+        "description": "Research-only checkpoints for lab and evaluation outputs. The public catalog repeats the commercial set; a private catalog names its own.",
         "commercialAllowed": false,
         "models": {
-          "image": "qwen-image-2.1-omni",
-          "image_edit": "qwen-image-2.1-omni",
-          "video": "ltx-2.5-uncensored",
-          "talk": "ltx-2.5-uncensored",
+          "image": "qwen-image-2512",
+          "image_edit": "qwen-image-edit-2511",
+          "video": "wan2.2-t2v-a14b",
+          "talk": "wan2.2-s2v-14b",
           "tts": "voxcpm2",
-          "transcribe": "lfm3-omni-2b-heretic",
+          "transcribe": "sov-transcribe-1",
           "music": "ace-step-1.5-xl-sft"
         }
       },
@@ -453,7 +454,7 @@
       "supports_ref_voice_cloning": true,
       "vramAllowGb": 10,
       "verified": "2026-11-26 on agenthub-media MI355X: Voice Design job 91.8 s, reference-voice clone job 37.7 s, both produced WAV output",
-      "note": "The single expressive speech engine required by playbook section 8. Supersedes zonos3-mini, qwen3-tts-1.7b-customvoice and lfm3-omni-2b-heretic as the narration default; those stay archived and are not re-downloaded."
+      "note": "The single expressive speech engine required by playbook section 8. Supersedes zonos3-mini and qwen3-tts-1.7b-customvoice as the narration default; those stay archived and are not re-downloaded."
     },
     "qwen-image-edit-2511": {
       "repo": "Comfy-Org/Qwen-Image-Edit_ComfyUI",
@@ -543,50 +544,6 @@
       "vramAllowGb": 8,
       "note": "Playbook section 7.6 restoration. The 67040989-byte size was measured over HTTP on 2026-11-25; SHA-256 is still null because no verified copy exists, and the downloader must record it before install rather than guess it."
     },
-      "qwen-image-2.1-omni": {
-        "repo": "chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized",
-        "revision": "af0343c25951",
-        "license": "other: qwen-research",
-        "authorizationProfile": "research",
-        "defaultPrecision": "BF16",
-        "runtime": "ComfyUI",
-        "modalities": [
-          "image",
-          "image_edit"
-        ],
-        "vramAllowGb": 40
-      },
-      "ltx-2.5-uncensored": {
-        "repo": "ChrisColeTech/LTX-2.5-uncensored-v1.1-FP8",
-        "revision": "592aaa11f13a",
-        "license": "unknown (LTX-2.x Community derivative)",
-        "authorizationProfile": "research",
-        "defaultPrecision": "fp8_scaled",
-        "runtime": "ComfyUI",
-        "modalities": [
-          "video",
-          "talk"
-        ],
-        "vramAllowGb": 120
-      },
-      "lfm3-omni-2b-heretic": {
-        "repo": "rodrigomt/LFM3-Omni-2B-heretic",
-        "revision": "ecd80dae8705",
-        "license": "other: lfm1.0",
-        "authorizationProfile": "research",
-        "defaultPrecision": "BF16",
-        "runtime": "transformers",
-        "modalities": [
-          "tts",
-          "transcribe"
-        ],
-        "vramAllowGb": 12,
-        "evaluatedAlternative": {
-          "repo": "NeosQ/LFM3-Omni-2B-Uncensored-abliterated",
-          "revision": "1a2783b4681d",
-          "note": "Lower adoption (35 vs 92 downloads) and explicit research-only warning; rodrigomt Trial 169 preserves 630/665 tensors byte-identical including Liquid Audio Codec."
-        }
-      },
       "flux-3-image-klein": {
         "repo": "black-forest-labs/flux-3-image-klein-comfy",
         "revision": "09192d1abae1",
@@ -596,7 +553,7 @@
         "modalities": [
           "image"
         ],
-        "note": "Upstream non-abliterated release (2026-10-14); deferred in favor of chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized (research) and Apache-2.0 Qwen-Image-2512 (commercial)."
+        "note": "Upstream release (2026-10-14); deferred in favor of Apache-2.0 Qwen-Image-2512."
       },
       "qwen-image-2512": {
         "repo": "Comfy-Org/Qwen-Image_ComfyUI",

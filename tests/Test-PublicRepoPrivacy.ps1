@@ -10,7 +10,8 @@ material appears in a TRACKED file.
 Two layers:
   1. Generic patterns that apply to any clone (CI, a public fork): career and
      job-pursuit policy markers, owner-confirmed claim tags, US phone numbers,
-     non-example email addresses, credential-shaped strings, and a stricter
+     non-example email addresses, credential-shaped strings, self-hosted
+     inference hostnames, filtered-model naming, and a stricter
      check on the tracked policy files (no owner name, no personal paths).
   2. An overlay-held denylist, read ONLY when present:
        overlays/personal/privacy-denylist.txt
@@ -51,7 +52,7 @@ function Get-TrackedFiles {
         Where-Object { $_ -notmatch $skip })
 }
 
-$textExtensions = '\.(md|txt|json|jsonc|ya?ml|toml|ps1|psm1|mjs|cjs|js|ts|tsx|jsx|css|html|sh|cmd|bat|example|env|ini|cfg|csv)$'
+$textExtensions = '\.(md|txt|json|jsonc|ya?ml|toml|ps1|psm1|mjs|cjs|js|ts|tsx|jsx|css|html|sh|cmd|bat|example|env|ini|cfg|csv|py|snippet)$'
 $files = [Collections.Generic.List[object]]::new()
 foreach ($relative in Get-TrackedFiles) {
     if ($relative -notmatch $textExtensions -and (Split-Path -Leaf $relative) -notmatch '^(LICENSE|\.gitignore|\.gitattributes|\.env\.example)$') { continue }
@@ -87,6 +88,10 @@ $generic = @(
        # fixture to scan for; its assertions verify the value never leaks into the
        # report. Exempt that one file, not the pattern.
        ExemptFiles = @('packages/product/skills/engineer/scripts/scan-repo.test.mjs') }
+    # A deployment's own hostname and model choices belong in the private overlay.
+    # The classes keep these patterns from matching their own source in a plain grep.
+    @{ Name = 'no self-hosted inference hostnames'; Pattern = '//inference\.(?!example\.)(?:[a-z0-9-]+\.)+[a-z]{2,}' }
+    @{ Name = 'no filtered-model variant names'; Pattern = 'un[c]ensored|abliterat[e]d|here[t]ic|-un[c]-q\d' }
 )
 foreach ($rule in $generic) {
     $hits = Find-Hits -Pattern $rule.Pattern -ExemptFiles @($rule.ExemptFiles)

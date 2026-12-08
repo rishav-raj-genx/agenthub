@@ -6,7 +6,7 @@ Operator runbook with live instance IDs, gateway routes, and recovery steps live
 
 Public contracts only:
 
-- Model catalog / gateway URL names: `registry/inference-providers.json`
+- Provider shape and host adapters (placeholder values): `registry/inference-providers.json`; the overlay's `privacy/inference-providers.json` supplies the real ones
 - Gateway packaging: `scripts/daytona-inference/`
 - Cloudflare is DNS for the public hostname; compute is AWS Spot behind that gateway
 

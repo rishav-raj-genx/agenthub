@@ -4,6 +4,10 @@ Reads registry/inference-providers.json and translates the canonical
 agenthub-daytona provider + model aliases into each supported coding agent's
 native format without changing existing defaults, subscriptions, or agent
 assignments. Never prints secret values.
+
+The public registry holds placeholders. A private overlay's
+privacy/inference-providers.json replaces provider, models and legacyProviderIds;
+while the base URL is still a .invalid placeholder, nothing is written to any host.
 """
 
 from __future__ import annotations
@@ -19,7 +23,12 @@ import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
+sys.path.append(str(Path(__file__).resolve().parent / "lib"))
+from agenthub_overlay import overlay_file  # noqa: E402
+
+OVERLAY_KEYS = ("provider", "models", "legacyProviderIds")
 MANAGED_BEGIN = "# BEGIN agenthub-daytona managed block"
 MANAGED_END = "# END agenthub-daytona managed block"
 
@@ -31,6 +40,24 @@ def load_json(path: Path) -> Any:
 def write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def load_spec(repo_root: Path) -> dict[str, Any]:
+    spec = load_json(repo_root / "registry" / "inference-providers.json")
+    private = overlay_file(repo_root, "inference-providers.json")
+    if private:
+        extra = load_json(private)
+        spec.update({k: extra[k] for k in OVERLAY_KEYS if k in extra})
+    return spec
+
+
+def is_placeholder_spec(spec: dict[str, Any]) -> bool:
+    return (urlsplit(spec["provider"]["baseUrl"]).hostname or "").endswith(".invalid")
+
+
+def legacy_provider_ids(spec: dict[str, Any]) -> set[str]:
+    """Provider ids earlier rollouts wrote, which a sync removes."""
+    return {"daytona-fast", "daytona-flagship", "daytona-specialist", *spec.get("legacyProviderIds", [])}
 
 
 def utc_iso() -> str:
@@ -183,7 +210,7 @@ def sync_opencode(spec: dict[str, Any], user_home: Path, _roaming: Path, _repo: 
         return {"host": "opencode", "status": "absent", "path": str(path)}
     data = load_json(path)
     providers = data.setdefault("providers", {})
-    legacy_ids = ("daytona-fast", "daytona-flagship", "daytona-specialist", "daytona-turbo-heretic-q6")
+    legacy_ids = legacy_provider_ids(spec)
     has_legacy = any(k in providers for k in legacy_ids)
     want = build_opencode_provider(spec, user_home=user_home)
     have = providers.get(spec["provider"]["id"])
@@ -366,19 +393,7 @@ def build_grok_block(spec: dict[str, Any]) -> str:
     return "\n\n".join(sections)
 
 
-LEGACY_GROK_SECTIONS = {
-    "model.daytona-turbo-heretic-q6",
-    "model.daytona-specialist",
-    "model.daytona-fast",
-    "model.daytona-flagship",
-}
 LEGACY_VSCODE_GROUP_NAMES = {"Daytona H200"}
-LEGACY_ZCODE_PROVIDER_IDS = {
-    "daytona-turbo-heretic-q6",
-    "daytona-specialist",
-    "daytona-fast",
-    "daytona-flagship",
-}
 
 
 def strip_legacy_toml_sections(text: str, section_headers: set[str]) -> tuple[str, list[str]]:
@@ -410,7 +425,8 @@ def sync_grok(spec: dict[str, Any], user_home: Path, _roaming: Path, _repo: Path
     orig_parsed = tomllib.loads(orig_text)
     want_block = build_grok_block(spec)
     have_block = extract_toml_managed_block(orig_text)
-    cleaned_text, legacy_removed = strip_legacy_toml_sections(orig_text, LEGACY_GROK_SECTIONS)
+    legacy_sections = {f"model.{legacy_id}" for legacy_id in legacy_provider_ids(spec)}
+    cleaned_text, legacy_removed = strip_legacy_toml_sections(orig_text, legacy_sections)
     if have_block == want_block and not legacy_removed:
         return {"host": "grok", "status": "current", "path": str(path)}
     state = "missing" if not have_block else "drift"
@@ -619,7 +635,7 @@ def sync_cline(spec: dict[str, Any], user_home: Path, _roaming: Path, _repo: Pat
     now = utc_iso()
     stale_keys = [
         k for k in list(providers.keys())
-        if (k.startswith(f"{prov['id']}-") or k == "daytona-turbo-heretic-q6")
+        if (k.startswith(f"{prov['id']}-") or k in spec.get("legacyProviderIds", []))
         and k != data.get("lastUsedProvider")
     ]
     want_entry = {
@@ -709,6 +725,7 @@ def sync_zcode(spec: dict[str, Any], user_home: Path, _roaming: Path, _repo: Pat
     rules_wrap = cfg.setdefault("providerConfigRules", {})
     rules = list(rules_wrap.get("providerRules") or [])
     prov = spec["provider"]
+    legacy = legacy_provider_ids(spec)
     model_ids = [m["id"] for m in spec["models"]]
     want_rule = {
         "providerId": prov["id"],
@@ -736,12 +753,12 @@ def sync_zcode(spec: dict[str, Any], user_home: Path, _roaming: Path, _repo: Pat
     want_model_rules = build_zcode_model_rules(spec)
     other_model_rules = [
         r for r in model_rules
-        if not (isinstance(r, dict) and r.get("providerId") in {prov["id"], *LEGACY_ZCODE_PROVIDER_IDS})
+        if not (isinstance(r, dict) and r.get("providerId") in {prov["id"], *legacy})
     ]
     models_ok = [r for r in model_rules if isinstance(r, dict) and r.get("providerId") == prov["id"]] == want_model_rules
 
-    has_legacy = any(oid in LEGACY_ZCODE_PROVIDER_IDS for oid in order) or any(
-        isinstance(r, dict) and r.get("providerId") in LEGACY_ZCODE_PROVIDER_IDS for r in rules
+    has_legacy = any(oid in legacy for oid in order) or any(
+        isinstance(r, dict) and r.get("providerId") in legacy for r in rules
     )
     if prov["id"] in order and norm_rule(have_rule) == norm_rule(want_rule) and models_ok and not has_legacy:
         return {"host": "zcode", "status": "current", "path": str(path)}
@@ -751,10 +768,10 @@ def sync_zcode(spec: dict[str, Any], user_home: Path, _roaming: Path, _repo: Pat
     if not key:
         raise RuntimeError("AGENTHUB_INFERENCE_KEY is required to write zcode provider_config.json")
     orig_zai = json.dumps(next((r for r in rules if isinstance(r, dict) and r.get("providerId") == "account:zai-start-plan"), None), sort_keys=True)
-    order = [oid for oid in order if oid not in LEGACY_ZCODE_PROVIDER_IDS]
+    order = [oid for oid in order if oid not in legacy]
     if prov["id"] not in order:
         order.append(prov["id"])
-    drop_ids = {prov["id"], *LEGACY_ZCODE_PROVIDER_IDS}
+    drop_ids = {prov["id"], *legacy}
     new_rules = [r for r in rules if not (isinstance(r, dict) and r.get("providerId") in drop_ids)]
     new_rules.append(want_rule)
     cfg["providerOrder"] = order
@@ -828,7 +845,14 @@ def run_sync(
     apply: bool,
     host_filter: set[str] | None,
 ) -> list[dict[str, Any]]:
-    spec = load_json(repo_root / "registry" / "inference-providers.json")
+    spec = load_spec(repo_root)
+    if is_placeholder_spec(spec):
+        reason = "placeholder registry; add privacy/inference-providers.json to a private overlay"
+        return [
+            {"host": host_id, "status": "not-configured", "notes": reason}
+            for host_id in spec["hosts"]
+            if host_id in ADAPTERS and (not host_filter or host_id in host_filter)
+        ]
     key = resolve_inference_key(user_home) if apply or user_home.resolve() == Path.home().resolve() else ""
     results: list[dict[str, Any]] = []
 

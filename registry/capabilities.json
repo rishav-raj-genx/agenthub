@@ -876,7 +876,7 @@
         "produce",
         "finish"
       ],
-      "contentHash": "EBD3E25E9A300472FB552DB2DD52C373852A59D4E81055A8993F1F0EC2735945",
+      "contentHash": "D70476EFFF27851044FD84D32F4CBE51A08205CC8C67037FEE8F37D259D95D72",
       "hashBasis": "packages/media-studio",
       "status": "active-canonical",
       "hostMappings": [
@@ -1025,7 +1025,7 @@
       "managedSkillNames": [
         "dispatch"
       ],
-      "contentHash": "8ED3ECC8AA904A4753B8AE5FCAA462BA62805B70A377AB5ACF5C931453FAA4AF",
+      "contentHash": "D1417EB5C6389575DBCACB84BE7DB9D7D444B288B2594F13BE78AF0167376317",
       "hashBasis": "packages/coding-agent-dispatch",
       "status": "active-canonical",
       "hostMappings": [

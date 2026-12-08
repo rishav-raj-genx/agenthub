@@ -9,7 +9,7 @@ from unittest import mock
 import daytona_media_client as mc
 import media_lab_ui as ui
 
-KEY = "sk-test-0123456789abcdef-SECRETKEY"
+KEY = "sk-" + "test-0123456789abcdef-SECRETKEY"
 
 
 def png(w=8, h=8) -> bytes:
@@ -26,10 +26,10 @@ REGISTRY = {
     "authorizationProfiles": {
         "commercial": {"defaults": {"image": "qwen-image-2512", "video": "wan2.2-i2v-a14b", "talk": "wan2.2-s2v-14b", "music": "ace-step-1.5-turbo",
                                     "tts": "qwen3-tts-1.7b-customvoice", "transcribe": "sov-transcribe-1"}},
-        "research": {"defaults": {"image": "qwen-image-2.1-omni", "image_edit": "qwen-image-2.1-omni", "video": "ltx-2.5-uncensored", "talk": "ltx-2.5-uncensored",
-                                  "music": "ace-step-1.5-turbo", "tts": "lfm3-omni-2b-heretic", "transcribe": "lfm3-omni-2b-heretic"}}},
-    "installed": [model("qwen-image-2.1-omni", ["image", "image_edit"], False), model("ltx-2.5-uncensored", ["video", "talk"], False),
-                  model("lfm3-omni-2b-heretic", ["tts", "transcribe"], False), model("qwen-image-2512", ["image"], True), model("z-image-turbo", ["image"], True),
+        "research": {"defaults": {"image": "research-image", "image_edit": "research-image", "video": "research-video", "talk": "research-video",
+                                  "music": "ace-step-1.5-turbo", "tts": "research-audio", "transcribe": "research-audio"}}},
+    "installed": [model("research-image", ["image", "image_edit"], False), model("research-video", ["video", "talk"], False),
+                  model("research-audio", ["tts", "transcribe"], False), model("qwen-image-2512", ["image"], True), model("z-image-turbo", ["image"], True),
                   model("wan2.2-i2v-a14b", ["video"], True), model("wan2.2-s2v-14b", ["talk"], True), model("ace-step-1.5-turbo", ["music"], True),
                   model("qwen3-tts-1.7b-customvoice", ["tts", "speakers"], True), model("sov-transcribe-1", ["transcribe"], True),
                   model("whisper-large-v3-turbo", ["transcribe"], True)]}
@@ -320,7 +320,7 @@ class Modes(Base):
             ("image", {"prompt": "a boat", "width": "512", "height": "768", "steps": "20", "seed": "7", "negative": "blur"}, {}, "commercial",
              {"prompt": "a boat", "width": 512, "height": 768, "steps": 20, "seed": 7, "negative": "blur", "model": "qwen-image-2512"}),
             ("image_edit", {"prompt": "make it blue", "seed": "3"}, {"input": {"name": "in me.png", "b64": up}}, "research",
-             {"prompt": "make it blue", "seed": 3, "input_b64": up, "input_name": "in_me.png", "model": "qwen-image-2.1-omni"}),
+             {"prompt": "make it blue", "seed": 3, "input_b64": up, "input_name": "in_me.png", "model": "research-image"}),
             ("video", {"prompt": "drift", "width": "640", "height": "640", "frames": "33"}, {"input": {"name": "s.png", "b64": up}}, "commercial",
              {"prompt": "drift", "width": 640, "height": 640, "frames": 33, "input_b64": up, "input_name": "s.png", "model": "wan2.2-i2v-a14b"}),
             ("talk", {"prompt": "speaks", "subject": "synthetic", "width": "512", "height": "512"}, {"input": {"name": "p.png", "b64": up}, "audio": {"name": "a.wav", "b64": wav}}, "commercial",
@@ -355,16 +355,16 @@ class Modes(Base):
         self.assertNotIn("subject", s.gw.posted[-1]["params"])
         s.job("tts", {"text": "hi", "subject": "consented"}, {"ref_audio": ref}, "research")
         p = s.gw.posted[-1]["params"]
-        self.assertEqual((p["subject"], p["ref_audio_name"], p["model"]), ("consented", "r.wav", "lfm3-omni-2b-heretic"))
+        self.assertEqual((p["subject"], p["ref_audio_name"], p["model"]), ("consented", "r.wav", "research-audio"))
 
     def test_commercial_image_edit_is_disabled_and_nothing_is_sent(self):
         s = self.stack()
         modes = s.api("GET", "/api/state")[1]["modes"]
         self.assertIsNone(modes["image_edit"]["commercial"]["default"])
-        self.assertEqual(modes["image_edit"]["research"]["models"], ["qwen-image-2.1-omni"])
+        self.assertEqual(modes["image_edit"]["research"]["models"], ["research-image"])
         self.assertEqual(modes["image"]["commercial"]["models"][0], "qwen-image-2512")
         self.assertEqual(sorted(modes["image"]["commercial"]["models"]), ["qwen-image-2512", "z-image-turbo"])
-        self.assertNotIn("qwen-image-2.1-omni", modes["image"]["commercial"]["models"])
+        self.assertNotIn("research-image", modes["image"]["commercial"]["models"])
         code, r = s.job("image_edit", {"prompt": "x"}, {"input": {"name": "a.png", "b64": base64.b64encode(png()).decode()}}, ok=False)
         self.assertEqual(code, 409)
         self.assertIn("no commercial model for image_edit", r["error"])

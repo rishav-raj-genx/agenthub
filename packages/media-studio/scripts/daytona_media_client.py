@@ -1,8 +1,8 @@
 """General-purpose client for the Daytona AI Media Lab gateway.
 
 Supports:
-1. Permanent gateway endpoint: `https://inference.shtrial.com/v1/media`
-   with Bearer `AGENTHUB_INFERENCE_KEY` (or secrets/inference.key).
+1. Permanent gateway endpoint (`--gateway-url`, `AGENTHUB_MEDIA_URL`, or the private overlay's
+   privacy/inference-providers.json) with Bearer `AGENTHUB_INFERENCE_KEY` (or secrets/inference.key).
 2. Direct Daytona sandbox preview URL fallback via `target.json` + `DAYTONA_API_KEY`
    (including `x-daytona-preview-token` and remote `/opt/gpu-gen/token` or `/root/gpu-gen/token`).
 
@@ -30,12 +30,26 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-DEFAULT_MEDIA_URL = "https://inference.shtrial.com/v1/media"
+import overlay_privacy
+
+PLACEHOLDER_MEDIA_URL = "https://inference.example.invalid/v1/media"
 MEDIA_PORT = 8189
 MAX_JOB_SECONDS = 7200
 REQUEST_ATTEMPTS = 3
 RETRY_SLEEP_SECONDS = 2
 _SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+
+def _default_media_url() -> str:
+    private = overlay_privacy.resolve("inference-providers.json", "")
+    if private.is_file():
+        provider = json.loads(private.read_text(encoding="utf-8")).get("provider") or {}
+        if provider.get("mediaBaseUrl"):
+            return str(provider["mediaBaseUrl"])
+    return PLACEHOLDER_MEDIA_URL
+
+
+DEFAULT_MEDIA_URL = _default_media_url()
 
 
 def _safe_name(value: Any, what: str) -> str:
@@ -124,6 +138,8 @@ class MediaApiClient:
     def from_gateway(cls, base_url: str | None = None, token: str | None = None) -> "MediaApiClient":
         url = (base_url or os.environ.get("AGENTHUB_MEDIA_URL") or DEFAULT_MEDIA_URL).rstrip("/")
         parsed = urllib.parse.urlparse(url)
+        if (parsed.hostname or "").endswith(".invalid"):
+            raise RuntimeError("no media gateway configured: pass --gateway-url or set AGENTHUB_MEDIA_URL")
         if parsed.scheme != "https" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
             raise RuntimeError(f"gateway URL must be https (the Bearer key is sent to it): {url}")
         key = (token or _read_secret(("AGENTHUB_INFERENCE_KEY",), "inference.key")).strip()

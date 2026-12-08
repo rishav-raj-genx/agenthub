@@ -1,12 +1,12 @@
 #!/bin/bash
-# Serving recipe: Qwen3.8-Flash-Next-Uncensored-GGUF via llama.cpp HIP (AMD MI355X gfx950).
+# Serving recipe: Qwen3.8-Flash-Next-GGUF via llama.cpp HIP (AMD MI355X gfx950).
 # Places the ~54 GB PLE n-gram embedding tensor in system RAM with --lazy-mode off.
 set -euo pipefail
 
 WEIGHTS_ROOT="${WEIGHTS_ROOT:-/mnt/opencode-weights}"
-MODEL_REPO="${MODEL_REPO:-orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF}"
+MODEL_REPO="${MODEL_REPO:?set MODEL_REPO (gpu.py passes the catalog modelRepo)}"
 QUANT="${QUANT:-Q8_0}"
-SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-inkling2-min-26b-unc-q8-128k}"
+SERVED_MODEL_NAME="${SERVED_MODEL_NAME:?set SERVED_MODEL_NAME (the served model alias)}"
 PORT="${PORT:-8002}"
 CTX_SIZE="${CTX_SIZE:-131072}"
 PARALLEL="${PARALLEL:-2}"

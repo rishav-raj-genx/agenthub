@@ -1,7 +1,8 @@
 #Requires -Version 7
 <# Audit or install the AgentHub-managed Factory BYOK custom models.
 
-   -Audit (default) compares packages/coding-agent-dispatch/factory/custom-models.json
+   -Audit (default) compares packages/coding-agent-dispatch/factory/custom-models.json,
+   plus privacy/factory-custom-models.json of the private overlay named by AGENTHUB_OVERLAY,
    with the customModels array in ~/.factory/settings.json and prints a per-entry
    state: current, drift, or missing. Owner-authored entries (any model id not in
    the canonical file) are reported and never touched; nothing is ever removed.
@@ -32,6 +33,14 @@ if (-not (Test-Path -LiteralPath $canonicalFile -PathType Leaf)) { throw "canoni
 if (-not (Test-Path -LiteralPath $settingsFile -PathType Leaf)) { throw "settings file missing: $settingsFile" }
 
 $canonical = @((Get-Content -LiteralPath $canonicalFile -Raw -Encoding UTF8 | ConvertFrom-Json).customModels)
+if (-not [string]::IsNullOrWhiteSpace($env:AGENTHUB_OVERLAY) -and $env:AGENTHUB_OVERLAY -ne 'off') {
+    $privateFile = Join-Path $env:AGENTHUB_OVERLAY 'privacy\factory-custom-models.json'
+    if (Test-Path -LiteralPath $privateFile -PathType Leaf) {
+        $private = @((Get-Content -LiteralPath $privateFile -Raw -Encoding UTF8 | ConvertFrom-Json).customModels)
+        $privateIds = @($private | ForEach-Object { [string]$_.model })
+        $canonical = @($canonical | Where-Object { [string]$_.model -notin $privateIds }) + $private
+    }
+}
 $settings = Get-Content -LiteralPath $settingsFile -Raw -Encoding UTF8 | ConvertFrom-Json
 $existing = @()
 if ($settings.PSObject.Properties['customModels'] -and $settings.customModels) { $existing = @($settings.customModels) }

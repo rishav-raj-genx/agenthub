@@ -3,11 +3,11 @@
 # /v1/models, etc.) and liveliness probes from anywhere (gated by LiteLLM Bearer auth),
 # proxy /v1/media/* to Slot 2 media gateway (:8189) when the request carries the
 # AGENTHUB_INFERENCE_KEY Bearer token (the owner IP alone is not enough), and restrict admin/UI/DB management endpoints
-# to the owner IP. Also expose ComfyUI Web UI on comfy.shtrial.com behind Studio forward_auth.
+# to the owner IP. Also expose ComfyUI Web UI on <COMFY_HOST> behind Studio forward_auth.
 #
-# Replace <OWNER_IP>, <AGENTHUB_INFERENCE_KEY>, <MEDIA_PREVIEW_URL>,
+# Replace <GATEWAY_HOST>, <COMFY_HOST>, <OWNER_IP>, <AGENTHUB_INFERENCE_KEY>, <MEDIA_PREVIEW_URL>,
 # <MEDIA_PREVIEW_TOKEN>, and <MEDIA_GATEWAY_TOKEN> before writing /opt/forge/caddy/Caddyfile.
-inference.shtrial.com {
+<GATEWAY_HOST> {
   @owner remote_ip <OWNER_IP>
   @public_api {
     path /v1/* /health/liveliness
@@ -42,7 +42,7 @@ inference.shtrial.com {
   respond "forbidden" 403
 }
 
-comfy.shtrial.com {
+<COMFY_HOST> {
   forward_auth 127.0.0.1:3000 {
     uri /api/v1/auths/
   }

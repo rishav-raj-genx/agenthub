@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "provider": {
     "id": "agenthub-daytona",
-    "displayName": "SHTrial Private Inference",
-    "baseUrl": "https://inference.shtrial.com/v1",
-    "mediaBaseUrl": "https://inference.shtrial.com/v1/media",
-    "anthropicBaseUrl": "https://inference.shtrial.com",
+    "displayName": "AgentHub Private Inference",
+    "baseUrl": "https://inference.example.invalid/v1",
+    "mediaBaseUrl": "https://inference.example.invalid/v1/media",
+    "anthropicBaseUrl": "https://inference.example.invalid",
     "credentialEnv": "AGENTHUB_INFERENCE_KEY",
     "default": false,
     "preserveExistingDefaults": true,
@@ -23,11 +23,11 @@
   },
   "models": [
     {
-      "id": "qwen4-35b-uncensored",
-      "displayName": "Qwen4 35B Uncensored",
+      "id": "example-model",
+      "displayName": "Example Model",
       "serving": {
         "engine": "vllm-cuda-qwen4",
-        "weights": "OpenUncensored/Qwen4-35B-A3B-Uncensored",
+        "weights": "example-org/example-model",
         "precision": "BF16 weights, native NVFP4 KV cache, FP8 indexer"
       },
       "role": "general",
@@ -129,7 +129,7 @@
     },
     "autoclaw": {
       "integration": "manual-ui",
-      "notes": "Standalone ZCode profile must not be copied into AutoClaw. Add https://inference.shtrial.com/v1 through Settings -> Models & API -> Add custom model."
+      "notes": "Standalone ZCode profile must not be copied into AutoClaw. Add the provider baseUrl through Settings -> Models & API -> Add custom model."
     },
     "claude": {
       "integration": "delegation-only",
@@ -155,5 +155,6 @@
       "notes": "No documented independent OpenAI-compatible custom-provider schema; preserve native models and delegate via AgentHub."
     }
   },
+  "legacyProviderIds": [],
   "plannedModels": []
 }

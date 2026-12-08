@@ -12,6 +12,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import os
 import re
 import secrets
 import time
@@ -28,12 +29,28 @@ _SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _MAX_JOB_SECONDS = 3600
 
 
+def _routing_default(key: str, fallback: str) -> str:
+    """Maintainer URL from the private overlay's cloud-media-routing.json, if present."""
+    path = (os.environ.get("CLOUD_MEDIA_ROUTING_FILE") or "").strip()
+    root = (os.environ.get("AGENTHUB_OVERLAY") or "").strip()
+    if not path and root:
+        path = str(Path(root) / "privacy" / "cloud-media-routing.json")
+    if path and Path(path).is_file():
+        try:
+            value = json.loads(Path(path).read_text(encoding="utf-8")).get(key)
+        except (OSError, ValueError, AttributeError):
+            return fallback
+        if isinstance(value, str) and value.strip():
+            return value
+    return fallback
+
+
 class Tools:
-    """Open WebUI toolset connecting to https://inference.shtrial.com/v1/media."""
+    """Open WebUI toolset for the AgentHub media lab gateway (the media_gateway_url valve)."""
 
     class Valves(BaseModel):
         media_gateway_url: str = Field(
-            default="https://inference.shtrial.com/v1/media",
+            default_factory=lambda: _routing_default("media_gateway_url", "https://inference.example.invalid/v1/media"),
             description="Permanent AgentHub Daytona Media Lab gateway URL.",
         )
         inference_api_key: str = Field(
@@ -42,14 +59,14 @@ class Tools:
         )
         default_profile: str = Field(
             default="commercial",
-            description="Default authorization_profile: 'commercial' (Apache-2.0/MIT) or 'research' (uncensored).",
+            description="Default authorization_profile: 'commercial' (Apache-2.0/MIT) or 'research' (non-commercial).",
         )
         public_media_base_url: str = Field(
-            default="https://studio.shtrial.com/media-out",
+            default_factory=lambda: _routing_default("public_media_base_url", "https://studio.example.com/media-out"),
             description="Public HTTPS prefix mapped to media_out_dir for inline chat previews.",
         )
         public_download_base_url: str = Field(
-            default="https://studio.shtrial.com/media-dl",
+            default_factory=lambda: _routing_default("public_download_base_url", "https://studio.example.com/media-dl"),
             description="Public HTTPS prefix with Content-Disposition: attachment for direct local PC downloads.",
         )
         media_out_dir: str = Field(
@@ -312,7 +329,7 @@ class Tools:
     ) -> str:
         """Synthesize speech audio and return its download URL + artifact ref for talking-video chaining.
         Optional model='voxcpm2' (48 kHz expressive Voice Design via `instruct`, plus zero-shot/transcript cloning
-        via `ref_audio_ref` + optional `ref_text`), 'qwen3-tts-1.7b-customvoice', or 'lfm3-omni-2b-heretic' (research)."""
+        via `ref_audio_ref` + optional `ref_text`), or 'qwen3-tts-1.7b-customvoice'."""
         params: dict[str, Any] = {"text": text, "speaker": speaker, "language": language}
         if instruct:
             params["instruct"] = instruct

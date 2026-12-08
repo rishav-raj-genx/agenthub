@@ -750,20 +750,6 @@
       }
     },
     {
-      "model": "qwen4-35b-uncensored",
-      "displayName": "Qwen4 35B Uncensored",
-      "baseUrl": "https://inference.shtrial.com/v1",
-      "apiKey": "${AGENTHUB_INFERENCE_KEY}",
-      "provider": "generic-chat-completion-api",
-      "maxOutputTokens": 32768,
-      "maxContextLimit": 262144,
-      "noImageSupport": false,
-      "reasoningEffort": "high",
-      "extraArgs": {
-        "model": "qwen4-35b-uncensored"
-      }
-    },
-    {
       "model": "claude-sonnet-5-5",
       "displayName": "Claude Sonnet 5.5 (Anthropic API)",
       "baseUrl": "https://api.anthropic.com",
