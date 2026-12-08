@@ -705,7 +705,7 @@
         "mobile-device-lab",
         "mobile-platform-standard"
       ],
-      "contentHash": "8DB62AE618A25AB776101A1BA9B352337683155EC14F95CF35555831B838A547",
+      "contentHash": "289A2AD1C5FEC378E9B1BD7F692F2D350DEFD801BE8B2D95E9AFE05D9C687DC7",
       "hashBasis": "packages/mobile-development",
       "status": "active-canonical",
       "catalogEntrypoint": "packages/mobile-development/mobile.ps1 catalog",
@@ -1011,7 +1011,7 @@
       "managedSkillNames": [
         "dispatch"
       ],
-      "contentHash": "61845AC05ADB366D42C9808C35BCDD65A306EFD25AABDBECABB7B2ABFD93085A",
+      "contentHash": "18B5AFB0E7DA8EEDDC1C24DCEF05A9873C9AE15B8ECC320DBA54A50DF6B77B41",
       "hashBasis": "packages/coding-agent-dispatch",
       "status": "active-canonical",
       "hostMappings": [

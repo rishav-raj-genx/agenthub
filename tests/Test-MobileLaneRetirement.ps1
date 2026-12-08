@@ -49,17 +49,56 @@ $retiredTests = @('Test-MobileLabArchiveChunks.ps1', 'Test-MobileLabLaunchUrl.ps
     Where-Object { Test-Path -LiteralPath (Join-Path $repoRoot "tests/$_") }
 Report 'the tests of the removed remote worker are removed with it' (@($retiredTests).Count -eq 0) "still present: $(@($retiredTests) -join ', ')"
 
-# 3. The Daytona Mac reference records the rules the owner set, and the skill points at it.
+# 3. Mac routing selects authorized Apple hardware; historical VMs are recovery-only.
 $macPath = Join-Path $labRoot 'references/daytona-mac.md'
 $mac = if (Test-Path -LiteralPath $macPath) { Read-Text $macPath } else { '' }
 $skill = Read-Text (Join-Path $labRoot 'SKILL.md')
-Report 'daytona-mac.md records the reservation rules and SKILL.md points at it and at the macOS VM' (
+Report 'the Mac reference records current selection and release rules with historical evidence separated' (
     $mac -match 'base-macos' -and $mac -match 'us-east-bos-1' -and $mac -match 'reservation' -and
     $mac -match '(?i)owner approval' -and $mac -match '(?i)renewal' -and $mac -match '24-hour' -and
     $mac -match '(?i)verified on simulator only' -and $mac -match 'daytona_mac\.py status' -and $mac -match 'no /dev/kvm|KVM' -and
     $skill -match 'references/daytona-mac\.md' -and $skill -match 'references/forge-mac\.md' -and
+    $skill -match 'authorized remote Apple hardware' -and $skill -match 'recovery-only' -and
+    $mac -match 'complete current reservation quote' -and $mac -match 'does not release its host' -and
+    $mac -match 'Do not ask again for an already authorized action' -and
     (Test-Path -LiteralPath (Join-Path $labRoot 'forge/mac'))
 ) 'The Daytona Mac reference or its SKILL link is missing or incomplete.'
+
+$legacyPrimary = @($contract.agentSurface.primary | Where-Object {
+    @($_.providerIds | Where-Object { $_ -in @('vmware-workstation', 'macos-guest-vm') }).Count -gt 0 -or
+    $_.command -match '^mobile\.ps1 start ios$'
+})
+Report 'primary routes do not select legacy VMs and current Mac availability is unestablished' (
+    $legacyPrimary.Count -eq 0 -and $null -eq $contract.daytonaLane.macos.verified -and
+    $contract.daytonaLane.macos.current -match 'references/daytona-mac\.md' -and
+    $contract.daytonaLane.linux.androidEmulator -match 'E2B android-16' -and
+    @($contract.resources | Where-Object id -eq 'macos-guest-vm').Count -eq 1
+) "legacy primary routes=$($legacyPrimary.id -join ',')"
+
+# The public wrapper must refuse before delegating to scripts that can start
+# Android or repair VMware services as part of their default 'both' path.
+$oldLocalVmOverride = $env:AGENTHUB_ALLOW_LOCAL_VM
+try {
+    Remove-Item Env:AGENTHUB_ALLOW_LOCAL_VM -ErrorAction SilentlyContinue
+    foreach ($case in @(
+        @{ Name = 'start ios'; Arguments = @('start', 'ios') },
+        @{ Name = 'start both'; Arguments = @('start', 'both') },
+        @{ Name = 'test deep'; Arguments = @('test', 'deep') }
+    )) {
+        $caseArgs = @($case.Arguments)
+        $result = @(& $hostExe -NoProfile -File $entrypoint @caseArgs -Json 2>&1)
+        $resultExit = $LASTEXITCODE
+        $resultText = $result -join "`n"
+        Report "legacy $($case.Name) refuses before starting resources" (
+            $resultExit -eq 1 -and $resultText -match 'recovery-only' -and
+            $resultText -match 'references/daytona-mac\.md' -and
+            $resultText -match 'no cloud resource was started'
+        ) "exit=$resultExit output=$resultText"
+    }
+} finally {
+    if ($null -eq $oldLocalVmOverride) { Remove-Item Env:AGENTHUB_ALLOW_LOCAL_VM -ErrorAction SilentlyContinue }
+    else { $env:AGENTHUB_ALLOW_LOCAL_VM = $oldLocalVmOverride }
+}
 
 # 4. Only the macOS VM files and the pages that route to them name the droplet; nothing else does.
 $macFiles = @('skills[\\/]mobile-device-lab[\\/]forge[\\/]', 'references[\\/]forge-mac\.md$', 'references[\\/]mobile-mcp\.md$', 'references[\\/]daytona-mac\.md$', 'mobile-device-lab[\\/]SKILL\.md$', 'MobileLabGuest\.psm1$', '^mobile\.ps1$') -join '|'
@@ -74,11 +113,12 @@ $registryHits = @('registry/mobile-scope.json', 'registry/mcps.json') |
     Where-Object { (Read-Text (Join-Path $repoRoot $_)) -match '(?i)sh-forge|ssh forge|forge-mac|forge\.shtrial|forge guest' }
 Report 'the scope and MCP registries do not name the droplet' (@($registryHits).Count -eq 0) "files=$(@($registryHits) -join ',')"
 
-# 5. The retired local VMware VM refusal names the droplet's macOS VM.
+# 5. The low-level local VMware refusal points to current Mac selection.
 $guestText = Read-Text (Join-Path $labRoot 'scripts/MobileLabGuest.psm1')
-Report 'the retired-VM refusal names the macOS VM route' (
-    $guestText -match 'AGENTHUB_ALLOW_LOCAL_VM' -and $guestText -match 'references/forge-mac\.md'
-) 'MobileLabGuest.psm1 omits the macOS VM route.'
+Report 'the local VM refusal names remote Apple hardware and the recovery exception' (
+    $guestText -match 'AGENTHUB_ALLOW_LOCAL_VM' -and $guestText -match 'references/daytona-mac\.md' -and
+    $guestText -match 'recovery-only' -and $guestText -notmatch 'iOS work uses the macOS VM on the droplet'
+) 'MobileLabGuest.psm1 omits the current Mac selection route.'
 
 # 6. The runner kit that served forge is not shipped any more, and the runbook keeps only the short status.
 $runbook = Read-Text (Join-Path $repoRoot 'docs/runbooks/do-interim-release.md')

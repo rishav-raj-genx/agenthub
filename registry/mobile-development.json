@@ -9,7 +9,7 @@
     "productScope": "registry/mobile-scope.json",
     "appiumMcp": "registry/mcps.json#appium-mobile",
     "vmx": "D:/VMs/macOS-Tahoe-AMD/macos.vmx",
-    "note": "Product eligibility and identity, the Appium MCP package pin, and live VM hardware must be read from these authorities. This registry owns guest runtime expectations but does not copy VM vCPU or RAM values."
+    "note": "Product eligibility and identity and the Appium MCP package pin remain authoritative. The vmx path and guest expectations are retained for explicit recovery diagnostics; they do not establish that a VM or backup exists or authorize local startup. Select remote Apple hardware through the mobile-device-lab Mac reference."
   },
   "syntheticFixture": {
     "id": "mobile-development-smoke",
@@ -43,25 +43,25 @@
       "ceilingReason": "Xcode 27 installs and runs only on Apple silicon; this guest is x86_64",
       "source": "https://developer.apple.com/documentation/xcode-release-notes/xcode-27-release-notes.md",
       "checkedOn": "2026-10-13",
-      "note": "A ceiling, not an install instruction: the parent owns the guest Xcode install, and setup-appium-guest.sh only reports a difference. Xcode 27 also requires macOS 26.6+, but meeting that floor does not make it installable on this architecture. Re-check the source before acting on this."
+      "note": "Historical x86_64 guest ceiling, not a constraint on remote Apple silicon or an install instruction. setup-appium-guest.sh only reports a difference. Verify the selected Mac's OS, architecture and supported Xcode version independently; re-check the source before recovery work."
     }
   },
   "daytonaLane": {
-    "recordedOn": "2026-11-24",
-    "supersedes": "The DigitalOcean build droplet's remote Android worker and Android build lane, retired by owner direction 2026-11-24. Its macOS VM stays the iOS lane for now (owner direction later the same day).",
+    "recordedOn": "2026-12-08",
+    "supersedes": "Android work prefers E2B; iOS work selects authorized remote Apple hardware. Droplet and local VMware information is recovery-only. This routing update establishes no local or cloud resource existence, deletion or recovery.",
     "linux": {
       "route": "node scripts/daytona-run.mjs --owner <project> -- <command>",
-      "platform": "Daytona v2 (api.daytona.com, @daytona/sdk 2.x). DAYTONA_API_KEY also works on the older platform (app.daytona.io) for non-Mac work.",
-      "androidBuild": "Android Gradle and APK builds are expected to work on a v2 Linux box and have not been run.",
-      "androidEmulator": "No lane. Daytona has no /dev/kvm (v1 answered: KVM sandboxes are not enabled for this organization; v2 has no /dev/kvm, Enterprise plan only). Emulator and Maestro runs use the Windows emulator or a USB device."
+      "platform": "Daytona is a Linux fallback when E2B cannot satisfy the workload. Verify the current API, template and account capability; an API key alone does not establish entitlement.",
+      "androidBuild": "Prefer E2B with an appropriate Android SDK template for Gradle and APK builds. Use Daytona only for a verified workload or capacity gap.",
+      "androidEmulator": "Prefer E2B android-16 for compatible Android tests, with adb or Maestro inside the sandbox. Historical Daytona workers lacked /dev/kvm; do not infer emulator support from Linux availability. Use physical hardware when required."
     },
     "macos": {
-      "current": "packages/mobile-development/skills/mobile-device-lab/references/forge-mac.md (the droplet's on-demand macOS VM)",
-      "route": "packages/mobile-development/skills/mobile-device-lab/references/daytona-mac.md (paid alternative, owner approval of the price each time)",
-      "platform": "Daytona v2 only, region us-east-bos-1, image base-macos (documented: macOS 26.6.2, Xcode 26.6, iPhone simulator, Homebrew, Python).",
-      "purchase": "Paid 24-hour reservations. One organization holds all Daytona work (owner direction 2026-11-24). Every reservation needs owner approval of its price, and the owner decides renewal. Auto-reserve is on for the organization, so always name the reservation; scripts/daytona_mac.py manages the standing boxes.",
-      "verified": true,
-      "note": "2026-11-24: two Expo apps built unsigned (Release, Simulator), installed and launched on base-macos (Xcode 26.6). No signed install or USB device has been proven on it."
+      "current": "packages/mobile-development/skills/mobile-device-lab/references/daytona-mac.md (select authorized remote Apple hardware; reuse a suitable paid reservation first)",
+      "route": "packages/mobile-development/skills/mobile-device-lab/references/daytona-mac.md",
+      "platform": "Verify the live provider catalog, Apple hardware, architecture, OS, Xcode, Simulator runtime and account capacity before selection. Catalog documentation is not a cloud launcher or availability claim.",
+      "purchase": "Compare complete current reservation quotes, including minimum duration, mandatory fees, storage, transfer and renewal. Apply existing authorization and budget; obtain approval only for a purchase outside those limits. Use an explicit reservation and verify renewal and persistence settings. AWS Mac requires at least 24 hours of Dedicated Host allocation and separate host release.",
+      "verified": null,
+      "note": "Current capacity and reservation state are not established. Historical 2026-11-24 Daytona evidence: two unsigned Release Simulator builds on base-macos (Xcode 26.6), installed and launched. Signed installs, USB devices and further app flows were not verified. VMware and forge material remains recovery-only."
     }
   },
   "agentSurface": {
@@ -82,46 +82,45 @@
       },
       {
         "id": "development.metro",
-        "name": "Run the fast Metro reload loop",
-        "command": "mobile.ps1 metro <productId> -ProjectPath <path>",
-        "providerIds": ["windows-mobile-toolchain", "macos-guest-vm"],
-        "serviceIds": ["metro", "adb", "ssh"]
+        "name": "Run the explicit Windows Android Metro fallback",
+        "command": "mobile.ps1 metro <productId> -ProjectPath <path> -SkipIos",
+        "providerIds": ["windows-mobile-toolchain"],
+        "serviceIds": ["metro", "adb"]
       },
       {
         "id": "build.android-apk",
-        "name": "Build an Android APK locally",
+        "name": "Build an Android APK on authorized remote compute, preferring E2B",
         "command": "mobile.ps1 catalog build.android-apk",
-        "providerIds": ["windows-mobile-toolchain", "windows-hypervisor-platform"],
-        "fileRefs": ["packages/mobile-development/skills/mobile-platform-standard/SKILL.md"]
+        "providerIds": [],
+        "fileRefs": ["packages/mobile-development/skills/mobile-device-lab/SKILL.md", "packages/mobile-development/skills/mobile-platform-standard/SKILL.md"]
       },
       {
         "id": "build.ios-simulator",
-        "name": "Build an iOS Simulator app locally",
+        "name": "Select authorized remote Apple hardware for an iOS Simulator build",
         "command": "mobile.ps1 catalog build.ios-simulator",
-        "providerIds": ["macos-guest-vm", "ios-simulator"],
-        "serviceIds": ["ssh"],
-        "fileRefs": ["packages/mobile-development/skills/mobile-device-lab/scripts/guest/build-expo-simulator.sh"]
+        "providerIds": ["ios-simulator"],
+        "fileRefs": ["packages/mobile-development/skills/mobile-device-lab/references/daytona-mac.md", "packages/mobile-development/skills/mobile-device-lab/scripts/guest/build-expo-simulator.sh"]
       },
       {
         "id": "device.android-emulator",
-        "name": "Use the Windows Android emulator on WHPX",
-        "command": "mobile.ps1 start android",
-        "providerIds": ["windows-mobile-toolchain", "windows-hypervisor-platform", "android-avd"],
-        "serviceIds": ["adb"]
+        "name": "Use E2B android-16 for compatible Android tests",
+        "command": "mobile.ps1 catalog device.android-emulator",
+        "providerIds": [],
+        "fileRefs": ["packages/mobile-development/skills/mobile-device-lab/SKILL.md"]
       },
       {
         "id": "device.ios-simulator",
-        "name": "Use the Xcode Simulator in the VMware macOS guest",
-        "command": "mobile.ps1 start ios",
-        "providerIds": ["vmware-workstation", "macos-guest-vm", "ios-simulator"],
-        "serviceIds": ["ssh", "guest-appium"]
+        "name": "Select a Simulator on authorized remote Apple hardware",
+        "command": "mobile.ps1 catalog device.ios-simulator",
+        "providerIds": ["ios-simulator"],
+        "fileRefs": ["packages/mobile-development/skills/mobile-device-lab/references/daytona-mac.md"]
       },
       {
         "id": "inspect.appium",
         "name": "Investigate Android and iOS interactively with Appium MCP",
         "command": "mobile.ps1 mcp enable <claude|codex>",
         "providerIds": ["android-avd", "ios-simulator"],
-        "serviceIds": ["appium-mcp", "guest-appium"]
+        "serviceIds": ["appium-mcp"]
       },
       {
         "id": "test.unit-component",
@@ -140,9 +139,9 @@
       {
         "id": "test.mobile-web",
         "name": "Exercise a responsive web target in mobile browsers",
-        "command": "mobile.ps1 web <productId> -ProjectPath <path> -Url <url>",
+        "command": "mobile.ps1 web <productId> -ProjectPath <path> -Url <url> -Platform android",
         "providerIds": ["android-avd", "ios-simulator"],
-        "serviceIds": ["adb", "ssh"]
+        "serviceIds": ["adb"]
       },
       {
         "id": "evidence.capture",
@@ -154,17 +153,16 @@
       },
       {
         "id": "guest.sync",
-        "name": "Synchronize an explicit repository tree to the macOS guest",
-        "command": "mobile.ps1 sync <productId> -RepoPath <path> -GuestPath <path>",
-        "providerIds": ["macos-guest-vm"],
-        "serviceIds": ["ssh"],
-        "fileRefs": ["packages/mobile-development/skills/mobile-device-lab/scripts/Sync-RepoToGuest.ps1"]
+        "name": "Transfer scoped source to the selected Mac; local guest sync is recovery-only",
+        "command": "mobile.ps1 catalog guest.sync",
+        "providerIds": [],
+        "fileRefs": ["packages/mobile-development/skills/mobile-device-lab/references/daytona-mac.md", "packages/mobile-development/skills/mobile-device-lab/scripts/Sync-RepoToGuest.ps1"]
       },
       {
         "id": "health.check",
-        "name": "Check provisioned files or current runtime readiness without starting resources",
+        "name": "Inspect historical local provisioning or runtime without starting resources; remote readiness is separate",
         "command": "mobile.ps1 check <files|runtime> [android|ios|both]",
-        "providerIds": ["windows-mobile-toolchain", "vmware-workstation", "macos-guest-vm", "android-avd", "ios-simulator"],
+        "providerIds": ["windows-mobile-toolchain", "android-avd", "ios-simulator"],
         "serviceIds": ["adb", "ssh", "guest-appium", "appium-mcp"]
       }
     ],
@@ -239,6 +237,7 @@
       "id": "vmware-workstation",
       "kind": "hypervisor",
       "platform": "windows",
+      "readiness": "Historical recovery metadata only; no installation or VM existence is established and default startup is disabled.",
       "discovery": {
         "vmrunPaths": [
           "C:/Program Files/VMware/VMware Workstation/vmrun.exe",
@@ -255,6 +254,7 @@
     {
       "id": "macos-guest-vm",
       "kind": "virtual-machine",
+      "readiness": "Explicit recovery only. Do not select this resource for routine iOS work or infer that its disk still exists.",
       "providerId": "vmware-workstation",
       "vmxAuthorityRef": "authorities.vmx",
       "hardwareDiscovery": {
@@ -277,7 +277,7 @@
       "kind": "virtual-device",
       "platform": "ios",
       "expectationRef": "expectations.ios",
-      "providerId": "macos-guest-vm"
+      "readiness": "Select authorized remote Apple hardware and verify its actual Simulator runtime. expectations.ios describes historical local diagnostics, not an automatically provisioned remote device."
     }
   ],
   "services": [
@@ -350,8 +350,8 @@
       { "id": "android-studio", "name": "Android Studio", "reason": "CLI SDK and AVD tooling is sufficient and avoids a second bundled JDK." },
       { "id": "nested-virtualization", "name": "Nested virtualization", "reason": "The macOS guest does not need nested VMs and the working VM configuration keeps vhv.enable false." },
       { "id": "second-vm-nic", "name": "Second VM NIC", "reason": "VMnet8 NAT already provides host-private reachability and a second NIC adds address ambiguity." },
-      { "id": "routine-cloud-builds", "name": "Routine paid cloud builds (EAS Build)", "reason": "Android APKs compile with Gradle on a Daytona v2 Linux box (not yet run) and iOS builds compile on a Daytona v2 Mac box (not yet run); a paid build service is a gated fallback, not the routine path." },
-      { "id": "cloud-device-farms", "name": "Cloud device farms", "reason": "The canonical lab uses local virtual devices; paid external device farms are outside this capability." }
+      { "id": "routine-cloud-builds", "name": "Routine paid cloud builds (EAS Build)", "reason": "Prefer E2B for compatible Android builds and authorized remote Apple hardware for iOS. A separate paid build service requires a justified workload gap and existing spend authorization." },
+      { "id": "cloud-device-farms", "name": "Cloud device farms", "reason": "Use E2B Android, a selected Mac Simulator or an explicitly available physical device. Paid external device farms are outside this capability." }
     ]
   }
 }

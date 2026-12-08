@@ -43,13 +43,15 @@ py -m pymobiledevice3 apps install <path-to-ipa>
 
 An App Store Connect API key (or an exported `.p12`) removes the credential fetch. It holds a private key, so the account holder handles it, not an agent.
 
-## Local builds
+## Builds on selected workers
 
 | Target | Command | Where |
 | --- | --- | --- |
-| Android APK | `gradlew` (see mobile-device-lab `references/lab-operations.md`) | Windows |
-| iOS Simulator `.app` | `xcodebuild`, `ios.simulator: true` | macOS guest |
-| Signed iOS `.ipa` | `eas build --platform ios --profile <p> --local` | macOS guest |
+| Android APK | `gradlew` | E2B with the required Android SDK template |
+| iOS Simulator `.app` | `xcodebuild`, `ios.simulator: true` | Authorized remote Apple hardware |
+| Signed iOS `.ipa` | `eas build --platform ios --profile <p> --local` | Authorized remote Apple hardware with scoped signing inputs |
+
+Select Mac capacity through [remote Apple hardware](../../mobile-device-lab/references/daytona-mac.md). The local VMware diagnostics are recovery-only; `--local` refers to execution on the selected Mac and does not select or start a VM.
 
 `--local` contacts Expo only for the project check and credentials. Zero identities from `security find-identity -v -p codesigning` is normal afterwards (throwaway keychain); check for the signed artifact.
 

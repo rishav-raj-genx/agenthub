@@ -1,42 +1,36 @@
-# macOS on Daytona
+# Remote Apple hardware for mobile work
 
-Read before proposing a Daytona Mac. The default iOS lane is the macOS VM (`forge-mac.md`); a Daytona Mac is the paid alternative. The local VMware macOS VM is also retired (`Invoke-MobileLabVmrunStart` refuses). A connected iPhone or Android phone on this PC stays available for device testing (`physical-iphone.md`).
+Select authorized Apple hardware for iOS builds, Xcode and Simulator work. Reuse a suitable paid reservation with enough time remaining before purchasing more capacity. E2B remains the first route for compatible Android work; E2B credits do not establish entitlement to a Mac at another provider.
 
-**Status.** On 2026-11-24 one `m4pro-12c-24g` Mac (base-macos, 12 cores) built two Expo apps as unsigned Release Simulator apps, installed and launched them, and the results were downloaded with matching hashes: a pnpm app in 406 s and an npm app in 252 s, from a clean source archive. Verified on simulator only: no signed install, physical phone, or app flow beyond the first screen. No day is renewed without owner approval. All Daytona work, Macs included, uses one organization (owner direction 2026-11-24): the key is `DAYTONA_API_KEY`, and `scripts/daytona_mac.py` refuses when it does not match `DAYTONA_MAC_ORG`. Identifiers and cost are in the private `guidance/daytona-mac.md`.
+For short non-interactive repository builds, first check an already-authorized standard GitHub Actions macOS runner with included compute remaining, where repository policy permits it and cash overage is blocked. Check artifact/cache storage allowances too. This avoids a dedicated reservation minimum; it does not replace a persistent interactive desktop. Use the current [runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing) and [Actions billing rules](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 
-## What Daytona gives
+## Select and quote
 
-| Fact | Value (2026-11-24) |
-| --- | --- |
-| Platform | Daytona v2 only (`api.daytona.com`, `@daytona/sdk` 2.x, `daytona.v2`). The older platform (`app.daytona.io`) has no Macs. |
-| Region | `us-east-bos-1`, the only region with free Macs on 2026-11-24 |
-| Image | `base-macos` (macOS 26.6.2, Xcode 26.6 with the iPhone Simulator, Homebrew, Python) |
-| Purchase | A **24-hour reservation**: m4pro-12c-24g $60.08, m4pro-12c-48g $69.41, m5pro-15c-24g $96.89. m4-10c-16g ($32.43) had none free |
-| Create | `daytona.v2.createMacos('base-macos', { region: 'us-east-bos-1', reservation: <id> })` |
-| Key | `DAYTONA_API_KEY`; never print it |
+1. Read the existing reservation inventory without creating resources. For the configured Daytona account, use `python scripts/daytona_mac.py status`. Keep account identifiers and balances in private runtime records; `DAYTONA_API_KEY` and `DAYTONA_MAC_ORG` are references, never public values.
+2. Verify Apple hardware, architecture, OS, Xcode and Simulator compatibility, current capacity, reservation expiry, and any active lease. A historical successful build does not establish current availability.
+3. When new capacity is needed, compare the complete current reservation quote: hardware, reservation duration/minimum, mandatory fees, storage/images, transfer, renewal and retained-resource charges. An OS surcharge alone is not the Mac price. Use the provider catalog and current documentation; do not reuse a remembered region, price or reservation period.
+4. Apply existing owner authorization and its budget. If the proposed purchase or renewal exceeds that authorization, present the complete quote for owner approval before buying it. Do not ask again for an already authorized action within its limits.
 
-The Xcode ceiling in `registry/mobile-development.json` (`expectations.xcode`) describes the retired x86_64 VMware guest. The reservable Macs are Apple silicon, so it does not bind them; check the Xcode version the image actually ships before relying on it.
+For Daytona, inspect the current [macOS sandbox documentation](https://www.daytona.com/docs/macos-sandboxes/) and catalog for the API version in use. Always pass an explicit reservation when creating a sandbox. Do not rely on organization defaults for automatic reservation purchase, renewal or persistence; read back the effective settings. Treat undocumented or account-unavailable operations as unsupported.
 
-## Rules
+For AWS EC2 Mac, include the **24-hour minimum Dedicated Host allocation** in the quote. Mac is On-Demand, not Spot. Track the instance and Dedicated Host separately: stopping or terminating the instance does not release its host. Release the host when eligible and verify release; retained EBS/snapshots have their own costs. Stop/terminate also triggers a scrubbing period, so batch nearby jobs instead of assuming instant stop/start reuse. See [EC2 Mac](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-mac-instances.html), [Mac stop and release](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/mac-instance-stop.html), and [Dedicated Host pricing](https://aws.amazon.com/ec2/dedicated-hosts/pricing/).
 
-A Mac is a paid 24-hour reservation. Auto-reserve is **on** by default for the organization, so creating a macOS sandbox without naming a reservation buys one, and a reservation with renewal on buys the next day.
+## Execute and release
 
-1. Use a Mac the owner already reserved. `python scripts/daytona_mac.py status` reports the boxes; `wake` starts them before a session.
-2. Get owner approval of the price before buying any other reservation: a new one, a different model, or a replacement for one that ended. "The task needs a Mac" is not approval. Always pass `reservation: <id>`; never let a bare create buy one.
-3. Renewal is the owner's choice. A reservation renews in its last hour only while a sandbox on it runs or is paused and the balance covers the day; when it ends, the Mac is erased and persistent disks are kept as images for 30 days. `create` leaves renewal off unless `DAYTONA_MAC_AUTO_RENEW=1`; read the setting back.
-4. When the owner no longer wants the box, `python scripts/daytona_mac.py stop` turns renewal off first, then stops the boxes.
-5. Capture every artifact, compare hash and size with the Mac's own record, and label new sandboxes with `owner` and `run`. Clean up only sandboxes that carry your own `run` label.
+1. Lease the selected worker. Verify its actual toolchain and Simulator runtime rather than applying the historical x86_64 VMware expectations from `registry/mobile-development.json` to Apple silicon.
+2. Transfer the scoped source archive and synthetic fixtures; compare hashes before building. Run package installation and build commands appropriate to that project. The existing Daytona helper can wake a known reservation; it is not authority to recreate an expired one.
+3. Report Simulator results as **verified on simulator only**. Report physical-device installation, signing and app-flow coverage separately, only when exercised.
+4. Retrieve artifacts and verify their sizes/hashes before reservation expiry or cleanup. Configure persistence explicitly when needed, and verify the resulting image or backup. Do not assume stopping creates a backup, that every sandbox persists, or that an expired reservation has a recovery grace period.
+5. Release the task's sessions and lease. Disable renewal only for an owned reservation whose authorized use has ended. Cleanup must not stop another task's worker. Record resource state and any remaining storage or reservation charge.
 
-`scripts/daytona-run.mjs` creates Linux boxes only and never buys a Mac.
+Keep Apple/Expo sign-in and signing identities in the authorized private credential workflow. Do not bake personal browser sessions, account credentials or signing secrets into shared images. USB attachment and account/session portability require separate verification.
 
-## Use it
+## Historical evidence and recovery
 
-1. Check `status`. If the boxes or the reservation are gone, stop and ask the owner; do not recreate them.
-2. Send the source (`git archive` of the commit, in 4 MB parts: this PC's link drops long single uploads), compare its hash, build detached with `nohup` and poll, and copy artifacts off the Mac as each finishes. Install dev dependencies even for a Release build (`npm ci --include=dev`), and rerun any package install script that fetches native sources if you passed `--ignore-scripts`; a missing one fails at `pod install` inside `use_native_modules!`.
-3. Report "verified on simulator" for Simulator runs, never "on device".
+On 2026-11-24, a Daytona `m4pro-12c-24g` reservation in `us-east-bos-1`, using `base-macos`, built two Expo apps as unsigned Release Simulator apps. Build times were 406 seconds and 252 seconds, and retrieved artifacts matched their recorded hashes. Installation and the first screen were exercised; signed installs, USB devices and further app flows were not. These are historical results, not a live price, capacity or reservation claim.
 
-Things Daytona's documentation does not cover, so treat them as unknown until a run shows otherwise: attaching a USB iPhone, installing a signing identity or provisioning profile, and Apple Account or Expo sessions. An agent never holds an Apple or Expo login; those stay with the owner (`mobile-mcp.md` explains the one signing step that needs a Mac).
+Read `forge-mac.md` only for explicitly requested recovery or migration. Its VM instructions are not an active iOS route. No local VM, backup or cloud-resource deletion, existence or recovery is established by this routing change.
 
-## No Android emulator on Daytona
+## Android
 
-Daytona's previously tested sandboxes lacked `/dev/kvm`. Use E2B's `android-16` template for supported Android testing. It runs Android in a container with adb and does not depend on Daytona KVM. Use a physical device when required by the test. See [E2B Android](https://docs.e2b.dev/use-cases/android).
+Use E2B's `android-16` template for compatible Android testing and an appropriate SDK template for Gradle builds. Historical Daytona workers lacked `/dev/kvm`; do not assume emulator support from Linux availability. Check any alternative against the actual workload and account. Use a physical device when required. See [E2B Android](https://docs.e2b.dev/use-cases/android).

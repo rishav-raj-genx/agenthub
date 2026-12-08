@@ -330,13 +330,13 @@ function Invoke-MobileLabVmrunStart {
         [Parameter(Mandatory)][string] $Vmx
     )
 
-    # Owner direction 2026-11-11: the local VMware macOS VM is retired. Since
-    # 2026-11-24 iOS work runs in the droplet's macOS VM (references/forge-mac.md). Starting the VM
-    # is refused unless AGENTHUB_ALLOW_LOCAL_VM=1 names a deliberate exception.
+    # Local VMware is recovery-only. Routine iOS work selects authorized remote
+    # Apple hardware through references/daytona-mac.md. Retain the explicit
+    # recovery exception without implying that the historical VM still exists.
     if ($env:AGENTHUB_ALLOW_LOCAL_VM -ne '1') {
         return [pscustomobject]@{
             ExitCode = 3
-            Output   = @('Refused: the local VMware VM is retired; iOS work uses the macOS VM on the droplet (references/forge-mac.md). Set AGENTHUB_ALLOW_LOCAL_VM=1 for a deliberate exception.')
+            Output   = @('Refused: local VMware startup is recovery-only. Select authorized remote Apple hardware through references/daytona-mac.md. AGENTHUB_ALLOW_LOCAL_VM=1 is only for an explicitly authorized recovery task; no VM or backup existence is established.')
         }
     }
     $previousEap = $ErrorActionPreference

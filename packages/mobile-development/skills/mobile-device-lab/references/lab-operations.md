@@ -2,6 +2,8 @@
 
 Read when the guest, Appium setup, WDA, signing certificates or Maestro on Android misbehave, or when building Android on this host.
 
+This is a local diagnostics and recovery reference. Routine work follows `SKILL.md`: E2B for compatible Android tasks and `daytona-mac.md` for authorized Apple hardware. VM startup, service repair, guest configuration and local build commands here require an explicit recovery or local-fallback task. The existing local-VM override does not establish that the VM or its disk still exists. Do not apply VMnet8 addresses or x86 guest expectations to remote Macs.
+
 ## Guest reachability
 
 `vmrun list` and `vmrun getGuestIPAddress` can fail while the guest is healthy (degraded VMX channel). `MobileLabGuest.psm1` proposes an address from the cache, `C:/ProgramData/VMware/vmnetdhcp.leases`, `ssh_config`, then `vmrun`, and accepts only one that SSH reaches. `Start-MobileLab.ps1` calls `vmrun start` only when SSH, `vmrun list` and the `vmware-vmx` process all say the guest is down. By hand:

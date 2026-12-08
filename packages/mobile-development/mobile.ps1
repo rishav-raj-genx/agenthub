@@ -38,6 +38,13 @@ mobile.ps1 remote <productId> -Apk <path> -Package <android.package> -Screenshot
 Use `catalog` to discover the closed primary/specialty surface. Physical
 devices, signing, push, deep links, observability, EAS, and stores remain
 specialty work behind their recorded gates.
+
+Prefer `remote` for compatible E2B Android tests. Select remote Apple hardware
+through skills/mobile-device-lab/references/daytona-mac.md for iOS work; catalog
+lookup does not provision it. Local iOS start/test/sync and iOS Metro/web paths
+are recovery-only and require AGENTHUB_ALLOW_LOCAL_VM=1 for an explicitly
+authorized recovery task. Use -SkipIos or -Platform android for Android-only
+local fallbacks. Read-only check commands do not establish cloud readiness.
 '@ | Write-Host
 }
 
@@ -87,6 +94,15 @@ function Invoke-MobileDelegate([string]$Script, [string[]]$Arguments) {
     $hostExe = (Get-Process -Id $PID).Path
     & $hostExe -NoProfile -File $Script @Arguments
     exit $LASTEXITCODE
+}
+
+function Assert-LocalIosRecovery([string]$Operation) {
+    if ($env:AGENTHUB_ALLOW_LOCAL_VM -ne '1') {
+        throw ("Local iOS $Operation is recovery-only. Select authorized remote Apple hardware through " +
+               "skills/mobile-device-lab/references/daytona-mac.md; no cloud resource was started. " +
+               "AGENTHUB_ALLOW_LOCAL_VM=1 is only for an explicitly authorized local recovery task. " +
+               "Use an Android-only route when iOS is not required.")
+    }
 }
 
 function Get-AndroidFilesCheck {
@@ -277,6 +293,7 @@ try {
         'start' {
             $platform = (Take-Token 'platform').ToLowerInvariant()
             if ($platform -notin @('android', 'ios', 'both')) { throw "Unknown platform '$platform'. Expected android, ios, or both." }
+            if ($platform -in @('ios', 'both') -and $tokens -notcontains '-SkipIos') { Assert-LocalIosRecovery 'startup' }
             $script = Join-Path $PSScriptRoot 'skills\mobile-device-lab\scripts\Start-MobileLab.ps1'
             $forward = @($tokens)
             if ($platform -eq 'android') { $forward += '-SkipIos' }
@@ -288,6 +305,7 @@ try {
             $mode = (Take-Token 'test mode').ToLowerInvariant()
             if ($mode -ne 'deep') { throw "Unknown test mode '$mode'. The canonical infrastructure test is 'deep'." }
             Require-NoTokens
+            Assert-LocalIosRecovery 'cross-platform smoke testing'
             $script = Join-Path $PSScriptRoot 'skills\mobile-device-lab\scripts\Test-MobileLab.ps1'
             $forward = @('-Deep')
             if ($Json) { $forward += '-Json' }
@@ -297,6 +315,7 @@ try {
             $product = Resolve-ProductForCommand 'sync'
             $repoPath = Get-NamedTokenValue -Name '-RepoPath'
             $null = Resolve-MobileProductTarget -Product $product -TargetKind repository -Path $repoPath
+            Assert-LocalIosRecovery 'guest synchronization'
             $script = Join-Path $PSScriptRoot 'skills\mobile-device-lab\scripts\Sync-RepoToGuest.ps1'
             $forward = @($tokens)
             if ($Json) { $forward += '-Json' }
@@ -306,6 +325,7 @@ try {
             $product = Resolve-ProductForCommand 'metro'
             $projectPath = Get-NamedTokenValue -Name '-ProjectPath'
             $null = Resolve-MobileProductTarget -Product $product -TargetKind project -Path $projectPath
+            if ($tokens -notcontains '-SkipIos') { Assert-LocalIosRecovery 'Metro access' }
             $script = Join-Path $PSScriptRoot 'skills\mobile-device-lab\scripts\Start-MobileLabMetro.ps1'
             $forward = @($tokens)
             if ($Json) { $forward += '-Json' }
@@ -317,6 +337,9 @@ try {
             $null = Resolve-MobileProductTarget -Product $product -TargetKind project -Path $projectPath
             $url = [Uri](Get-NamedTokenValue -Name '-Url')
             if (-not $url.IsAbsoluteUri) { throw '-Url must be absolute.' }
+            $webPlatform = if ($tokens -contains '-Platform') { (Get-NamedTokenValue -Name '-Platform').ToLowerInvariant() } else { 'both' }
+            if ($webPlatform -notin @('android', 'ios', 'both')) { throw "Unknown platform '$webPlatform'. Expected android, ios, or both." }
+            if ($webPlatform -ne 'android') { Assert-LocalIosRecovery 'browser access' }
             $script = Join-Path $PSScriptRoot 'skills\mobile-device-lab\scripts\Open-MobileLabWebTarget.ps1'
             $forward = @($tokens)
             if ($Json) { $forward += '-Json' }

@@ -8,13 +8,13 @@ description: "Drives real iPhones and Android devices (Mobile MCP) and emulators
 ## Workflow contract
 
 1. Resolve the registered product, target OS, device, and smoke scenario.
-2. Run preflight, obtain an exclusive lease, start Appium on demand and execute the smoke scenario. Release only this task's session and lease.
-3. Return the device, app identity, smoke verdict, evidence path, and cleanup result.
-4. If preflight, lease, or app identity fails, stop before driving the device and record the blocker.
+2. Select authorized compute, run preflight, obtain an exclusive lease, and execute the scenario. Start Appium only when needed.
+3. Retrieve and verify artifacts before cleanup. Release only this task's sessions, leases and resources.
+4. Return the actual environment, app identity, smoke verdict, evidence path, cost and cleanup result. Stop on a failed scope, preflight, lease or identity check.
 
-Use E2B's `android-16` template first for compatible Android app tests. It runs Android 16 in a container with adb inside the sandbox. The `remote` command installs a synthetic APK, launches its declared package, and retrieves a screenshot. For interaction or Maestro, use the same template through the E2B runner and run adb or the test tool inside the sandbox. Retrieve evidence before the sandbox is terminated. See [E2B Android](https://docs.e2b.dev/use-cases/android) and [E2B e2e](https://docs.e2b.dev/agents/e2e). Gradle and APK builds also prefer E2B with a suitable Android SDK template. Use a physical device or platform-specific infrastructure when the test requires its capabilities. Report the actual environment as Android 16 in E2B or the specific physical device.
+Use E2B's `android-16` template first for compatible Android tests. The `remote` command installs a synthetic APK, launches its declared package and retrieves a screenshot. Run adb or Maestro inside that sandbox for interaction. Prefer E2B with an appropriate Android SDK template for Gradle/APK builds. Use physical hardware when the test requires it. See [E2B Android](https://docs.e2b.dev/use-cases/android).
 
-iOS runs in the macOS VM on the DigitalOcean droplet (owner direction 2026-11-24). It starts on demand (`ssh forge mac run <cmd>`, `ssh forge-mac`) and stops itself 15 minutes after the last use. Read `references/forge-mac.md` first. Everything else stays off that droplet. Never create a Daytona macOS sandbox or buy a reservation without owner approval of the price (`references/daytona-mac.md`).
+Run iOS builds and Simulator work on authorized remote Apple hardware. Reuse a suitable paid reservation first; compare complete current quotes when capacity must be acquired. Honor existing authorization and its budget. Read `references/daytona-mac.md` before selecting or releasing a Mac. VMware and forge instructions are recovery-only; they do not establish that a VM, backup or cloud resource exists.
 
 ```powershell
 $mobile = "$env:LOCALAPPDATA\AgentHub\capabilities\mobile-development\mobile.ps1"
@@ -32,30 +32,28 @@ Look the product up in `registry/mobile-scope.json` first.
 | `excludedPendingReposition` | Stop. Identity is frozen. |
 | absent | Stop and ask the owner to classify it. |
 
-Only an exact `include` record authorizes product-targeted lab work; a build, repository, domain or remembered decision is not evidence. Where the product has `healthSensitive`, use synthetic fixtures only. Never capture a screenshot, recording or page source from a build showing real patient data, and never persist one. If you cannot confirm the data is synthetic, treat it as real and stop.
+Require an exact `include` record; a build, repository or remembered decision does not establish eligibility. For `healthSensitive` products, use synthetic fixtures only. Never capture or persist screenshots, recordings or page source containing real patient data. Stop if synthetic data cannot be confirmed.
 
 ## 2. Start and check
 
 ```powershell
-pwsh -NoProfile -File $mobile start both -Json              # add -SkipIos to avoid waking the VM
-pwsh -NoProfile -File $mobile check runtime both -Deep -Json
-pwsh -NoProfile -File $mobile test deep -Json               # synthetic smoke on both platforms
+pwsh -NoProfile -File $mobile catalog build.ios-simulator -Json
 pwsh -NoProfile -File $mobile remote <productId> -Apk <synthetic.apk> -Package <app.package> -Screenshot <screen.png>
 ```
 
-The check stops at the first broken layer; fix only that layer. Nothing restarts after a reboot. Cold Appium takes up to 6 minutes, so keep timeouts generous.
+Catalog lookup does not provision a Mac. Check the selected worker's OS, architecture, Xcode, Simulator runtime and Appium readiness. Local guest commands require the explicit recovery exception; do not enable it for routine work.
 
 ## 3. Exclusivity
 
-Hold the lease around anything that mutates a shared emulator or Simulator: build, install, session. An idle probe alone is not permission. Stop if the lease or idle check fails. If Maestro, Xcode or another Appium session is active, wait; never kill another run. Commands: `references/lab-operations.md`.
+Hold an exclusive lease around builds, installs and sessions on a shared emulator or Simulator. An idle probe grants no permission. Wait for active Maestro, Xcode or Appium work; never kill another run.
 
 ## References
 
-- `references/forge-mac.md`. Read before any iOS, Simulator or Xcode work: starting, using and releasing the macOS VM.
-- `references/daytona-mac.md`. Read before proposing a paid Daytona Mac day and for prior Mac test results.
-- `references/inner-loop.md`. Read when choosing rebuild vs reload, building or syncing the app under test, build speed, test tools, or web targets.
-- `references/lab-operations.md`. Read for the lease and idle-check commands, a guest that will not start, Gradle builds on this host, guest and Appium setup, WDA, signing certificates, or Maestro on Android.
-- `references/mobile-mcp.md`. Read before driving a real iPhone or Android device with Mobile MCP, or before iOS build and log work with MobileBuildMCP on the Mac VM.
-- `references/physical-iphone.md`. Read when driving or provisioning the iPhone attached to Windows over USB: tap, type, swipe and read any app's screen through WebDriverAgent (`scripts/wda_client.py`), install and confirm a build, push a file into an app's Documents, and before saying a phone task cannot be done. Also lists the other iPhone-automation routes already evaluated.
+- `references/daytona-mac.md`. Read when selecting, using or releasing remote Apple hardware.
+- `references/forge-mac.md`. Read for explicitly requested recovery or migration of historical VM contents.
+- `references/inner-loop.md`. Read for rebuild/reload and test-tool choices; apply the compute selection above.
+- `references/lab-operations.md`. Read for leases, Appium, WDA and explicit local recovery diagnostics.
+- `references/mobile-mcp.md`. Read for Mobile MCP or MobileBuildMCP; select the Mac through the current route above.
+- `references/physical-iphone.md`. Read for USB iPhone control, provisioning and supported alternatives.
 
 Read when executing this skill for its detailed commands and gates. [Workflow detail](references/workflow-detail.md)

@@ -1,8 +1,14 @@
-# macOS VM on sh-forge
+# Historical macOS VM recovery reference
 
-iOS builds, Simulator runs and Xcode work run in the macOS VM on sh-forge (owner direction 2026-11-24: use it for now; a Daytona Mac day costs $60 and up). This is the only work that goes to that droplet: container `macos`, compose file `/opt/macos/compose.yml`. When it runs, it holds 32 GB of RAM and 16 cores of the 64 GB, 32-core droplet, so it starts only when work needs it and stops by itself afterwards. The local VMware VM is retired (`Invoke-MobileLabVmrunStart` refuses).
+This document preserves recovery information for the former remote macOS VM and the local VMware guest. It is not an active compute route. Use authorized remote Apple hardware for iOS work; `daytona-mac.md` describes selection, complete current quotes and release. Do not start, restore, recreate or delete either VM from these historical instructions without an explicit recovery or migration task. The local `AGENTHUB_ALLOW_LOCAL_VM=1` exception is recovery-only, not a routine fallback.
 
-## Use it
+No VM, disk image, backup or cloud-resource existence or deletion has been verified by this documentation update. Inventory actual files and backups first. Preserve scoped project data, package/tool manifests, settings and reconstruction instructions before any authorized removal; verify an archive's hash and readability. Keep account sessions and signing credentials in private recovery storage, outside shared images and this repository.
+
+An AMD/x86 VMware disk is not a ready-to-launch Apple silicon cloud image. Rebuild on the provider's supported Mac image and migrate compatible contents. AWS VM Import does not list macOS among supported guest operating systems; see [VM Import prerequisites](https://docs.aws.amazon.com/vm-import/latest/userguide/prerequisites.html) and [supported Mac AMIs](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/macos-ami-overview.html).
+
+## Historical controller and recovery commands
+
+The historical deployment used container `macos` and `/opt/macos/compose.yml` on sh-forge, with 32 GB of RAM and 16 cores assigned to the VM. The following commands and observations describe that deployment; they are not current availability evidence or permission to operate it.
 
 The command is `mac` on forge, installed at `/usr/local/bin/mac`; the canonical copy is `../forge/mac`.
 
@@ -19,7 +25,7 @@ ssh forge mac status                       # container state, leases, SSH readin
 - Never `docker start macos`, `docker compose up` or `docker restart` it directly: those bypass the leases and nothing stops the VM.
 - `mac down` refuses while another lease is active. Never `--force` over someone else's run.
 
-## When it will not start
+## Historical startup diagnostics
 
 A cold boot requires Linux `MemAvailable` to cover the configured guest RAM plus 8 GiB of host headroom (40 GiB for a 32 GiB guest). If capacity is short, `mac` exits with status 75 and reports the available and required memory. Retry after current work finishes. Connections to the running guest reuse its existing allocation.
 

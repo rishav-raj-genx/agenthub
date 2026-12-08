@@ -29,6 +29,9 @@ function parse(argv) {
       const split = value.lastIndexOf('=');
       if (split < 1 || split === value.length - 1) throw Error(`${flag} requires source=destination`);
       opts[key].push([value.slice(0, split), value.slice(split + 1)]);
+    } else if (key === 'paused-retention-hours') {
+      if (action !== 'start') throw Error('--paused-retention-hours is only valid for start');
+      opts.pausedRetentionHours = value;
     } else if (['owner', 'run', 'id', 'template', 'repo', 'script', 'minutes'].includes(key)) opts[key] = value;
     else throw Error(`Unknown option ${flag}`);
   }
@@ -36,6 +39,10 @@ function parse(argv) {
   opts.minutes = Number(opts.minutes);
   if (!Number.isFinite(opts.minutes) || opts.minutes <= 0 || opts.minutes > 120) throw Error('--minutes must be above 0 and at most 120');
   if (action === 'start' && (!opts.pause || opts.finish || !opts.template || !opts.repo)) throw Error('start requires --repo, --template and --pause');
+  if (action === 'start') {
+    opts.pausedRetentionHours = Number(opts.pausedRetentionHours ?? 24);
+    if (!Number.isInteger(opts.pausedRetentionHours) || opts.pausedRetentionHours < 1 || opts.pausedRetentionHours > 168) throw Error('--paused-retention-hours must be a whole number from 1 to 168');
+  }
   if (action !== 'start' && !opts.id) throw Error(`${action} requires --id`);
   if (action === 'run' && (!opts.script || opts.pause === opts.finish)) throw Error('run requires --script and exactly one of --pause or --finish');
   if (action === 'export' && (!opts.get.length || opts.script || opts.put.length || opts.pause === opts.finish)) throw Error('export requires --get and exactly one of --pause or --finish');
@@ -98,12 +105,18 @@ async function main() {
     try {
       const bundle = join(temp, 'source.bundle');
       git('bundle', 'create', '-q', bundle, 'HEAD');
-      box = await Sandbox.create(opts.template, { timeoutMs, metadata: { owner: opts.owner, run: opts.run, revision } });
+      const pausedRetentionMs = opts.pausedRetentionHours * 3600000;
+      box = await Sandbox.create(opts.template, {
+        timeoutMs,
+        // Bound manual pauses without changing the existing running timeout.
+        lifecycle: { onTimeout: 'kill', pausedRetentionMs },
+        metadata: { owner: opts.owner, run: opts.run, revision },
+      });
       await box.files.write('/tmp/source.bundle', createReadStream(bundle));
       const setup = await command(box, `git clone -q /tmp/source.bundle /home/user/repo && git -C /home/user/repo checkout -q ${quote(revision)} && git -C /home/user/repo rev-parse HEAD`);
       if (setup.exitCode || setup.stdout.trim().split('\n').pop() !== revision) throw Error('Source checkout failed');
       if (!await box.pause()) throw Error('Sandbox pause failed');
-      process.stdout.write(`${JSON.stringify({ id: box.sandboxId, owner: opts.owner, run: opts.run, revision, state: 'paused' })}\n`);
+      process.stdout.write(`${JSON.stringify({ id: box.sandboxId, owner: opts.owner, run: opts.run, revision, state: 'paused', pausedRetentionMs })}\n`);
       box = null;
     } finally {
       if (box) await box.kill();

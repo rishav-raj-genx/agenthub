@@ -2,7 +2,7 @@
 name: dispatch
 description: Runs a task on another coding-agent host and returns its output. Use when asked to delegate, hand off or run work on another agent, or to list callable hosts.
 metadata:
-  version: "0.13.23"
+  version: "0.13.24"
 ---
 
 # Dispatch to another coding agent
@@ -27,16 +27,27 @@ $dispatcher = Join-Path $env:AGENTHUB_ROOT 'packages/coding-agent-dispatch/skill
 Confirm that the file exists. If neither source identifies it, stop and report
 the missing installation; do not search credentials or guess a cache version.
 
-## Steps
+## Select compute
 
-Use E2B for supported coding-agent sessions, builds and tests. For the personal
-workspace use `pwsh -NoProfile -File C:/Repos/shmindmaster/agenthub-private/scripts/e2b-run.ps1`
-with `--owner <project> --template <template>`. The runner sends committed HEAD,
-retrieves requested artifacts and terminates the sandbox. The sandbox route,
-agent templates, paused and resumed sessions and reviewable code handoff are described
-in `references/e2b-agents.md`. The E2B MCP gateway and persistent storage route
-is in `references/e2b-gateway-storage.md`. Use Daytona for a required capability
-E2B does not provide. `Invoke-CodingAgent.ps1` remains the local host dispatcher.
+Apply the authorized private workspace policy and available credits before launch.
+Keep account identities, balances, budgets and credentials outside this package.
+
+| Required capability | Route |
+| --- | --- |
+| Linux, Docker/Compose, isolated browser or Linux desktop | E2B first |
+| Native Windows | Verified Daytona legacy Windows; otherwise authorized AWS |
+| macOS / Xcode | Check eligible existing CI; otherwise reuse Apple hardware or quote a complete reservation |
+| GPU | Existing authorized inference endpoint or AWS GPU policy |
+| Existing signed-in Chrome/Edge session | Host's approved browser bridge, one owner per tab |
+
+Read `references/e2b-agents.md` before remote work for the common task lease,
+source, artifacts and cleanup receipt; provider/version checks; and recovery.
+Use its resumable `e2b-session.mjs` route for valuable outputs. Disposable runners
+attempt destruction even after export failure. These instructions do not install
+a broker or enforce budgets. `Invoke-CodingAgent.ps1` remains the local dispatcher.
+Read `references/e2b-gateway-storage.md` when sandbox work needs MCP or shared storage.
+
+## Steps
 
 Plan routes (Qwen, Z.ai, MiMo) for opencode, kilo, cline and factory are in
 `references/hosts.md` -> Plan routes. On Windows, keep Claude and Codex on
@@ -106,15 +117,17 @@ Exit codes: 0 child succeeded; 2 launch failure; 3 refusal (policy, autonomy, in
 
 ## Rules
 
-- Use one local coding host at a time. Parallel remote work needs separate
-  claims and non-overlapping write scopes. Claim actionable work before launch.
-  An independent reviewer reviews the change.
-- Every brief names E2B as its compute lane and forbids local test suites,
-  package installs, builds, dev servers, browser automation and renders on
-  this PC: the child runs them with
-  `pwsh -NoProfile -File C:/Repos/shmindmaster/agenthub-private/scripts/e2b-run.ps1 --owner <project> --template agenthub-work-v1 -- <cmd>`,
-  commits first because only committed HEAD is sent, and uses a venv
-  (`python3 -m venv /tmp/v`) for pip.
+- Prefer parallel remote jobs. Run lightweight local orchestrators within
+  measured host capacity and the private workspace policy; serialize foreground
+  input. Give concurrent work separate claims and non-overlapping write scopes.
+  Claim actionable work before launch. An independent reviewer reviews the change.
+- Every brief names its authorized compute route, allowance, deadline, source
+  revision, write scope, output destination and cleanup action. Keep builds,
+  tests, package installs, dev servers, isolated browsers and renders remote.
+  Existing local browser sessions are the machine-bound exception in the route
+  table; never export cookies or profiles to a sandbox. Remote workers use
+  separate task checkouts and desktops. Send committed source and use a venv
+  (`python3 -m venv /tmp/v`) for pip. Follow the private wrapper where configured.
 - Every brief ends with the pull-request rule: open as draft, mark it ready for
   review (`gh pr ready`) when the work and tests are done, because that starts
   the Sentry Seer review and a draft is never reviewed, then fix or answer

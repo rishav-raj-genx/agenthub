@@ -10,19 +10,19 @@ Read when driving a **real** iPhone or Android device, or when an iOS build, tes
 | --- | --- | --- |
 | iPhone on USB | the owner PC (Apple Mobile Device Service must be running) | Device list and app launch verified. Reading or tapping the screen needs the on-device agent, below |
 | Android device or emulator | E2B `android-16` for supported synthetic tests, or a physical Android device with `adb` when required | E2B Android version probe passed |
-| iOS Simulator | the macOS VM (`references/forge-mac.md`) | Not yet exercised |
+| iOS Simulator | Authorized remote Apple hardware selected through `daytona-mac.md` | Mobile MCP control has not been exercised on that route; verify it separately from build success |
 
 **On-device agent for a real iPhone (one time).** `mobilecli agent install --device <udid> --provisioning-profile <file>` re-signs the agent with `/usr/bin/security`, which exists only on macOS, so the Windows CLI cannot do it. Re-sign it on a Mac with the owner's signing identity and a development profile that lists the phone, copy the signed agent back, and install it over USB from the PC. An AdHoc distribution profile (the Rexa study builds) does not allow a debuggable agent. Record the profile used; never commit it.
 
 Rules:
-- Never call `mobile_login_to_cloud_provider` or the remote-device tools. Devices are local only; the Mac VM may host Simulators for a build, not a Mobile MCP device session.
+- Never call `mobile_login_to_cloud_provider` or the remote-device broker tools; they are outside the adopted MCP route. A selected remote Mac hosting a Simulator build is not evidence of a working Mobile MCP device session. Local VMware and forge instructions are recovery-only.
 - A real-device result is "verified on device <name>, iOS <version>"; a Simulator result stays "verified on simulator".
 - Product scope (`registry/mobile-scope.json`) and synthetic-data rules in `SKILL.md` apply unchanged.
 
 ## MobileBuildMCP (macOS only, not registered yet)
 
-`getsentry/MobileBuildMCP` (formerly XcodeBuildMCP) gives agents xcodebuild, Simulator, log capture, debugging and signing tools. It needs macOS 14.5 or later with Xcode, so it can run only on a Mac: a Daytona v2 Mac reservation (`references/daytona-mac.md`, not yet run), after the owner approves the price. Never start a Mac to try it.
+`getsentry/MobileBuildMCP` (formerly XcodeBuildMCP) gives agents xcodebuild, Simulator, log capture, debugging and signing tools. Verify its current macOS/Xcode requirements against an authorized Mac selected through `daytona-mac.md`. Reuse suitable paid capacity and existing authorization; a new purchase needs a complete current quote within authorized limits. Do not provision a Mac solely to discover this tool's catalog.
 
 On the box, `npx -y mobilebuildmcp@<pinned version> tools` lists its tools.
 
-It is not in registry/mcps.json: no run on the Mac VM has been verified. Register it, pinned and on demand, only after a verified run. It sends runtime error telemetry to Sentry by default; disable that per its Privacy & Telemetry docs before use.
+It is not in registry/mcps.json: no run on the selected remote Mac route has been verified. Register it, pinned and on demand, only after a verified run. It sends runtime error telemetry to Sentry by default; disable that per its Privacy & Telemetry docs before use.
