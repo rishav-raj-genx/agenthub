@@ -11,7 +11,7 @@ Priorities, in order:
 4. Deterministic validation over re-derivation by agents.
 5. Maintainability and simplicity.
 
-**Public-first:** only public packages under `packages/` are tracked. Private capability packages and registry rows live only in the private overlay: its own clone of `shmindmaster/agenthub-private` beside this checkout (`C:/Repos/shmindmaster/agenthub-private`), or the gitignored `overlays/personal/` where one exists, or `AGENTHUB_OVERLAY`. There is no second control-plane repo. Do not recreate one. RepoWise is retired (owner decision 2026-11-13, SH-4409): do not install, restore or add it, and do not require it. It was removed from AgentHub and every host under SH-4670. Repository knowledge moves to local, host-driven OpenWiki (SH-4410). Preserve useful personal AgentHub media, product and owner workflows.
+**Public-first:** only public packages under `packages/` are tracked. Private capability packages and registry rows live only in the private overlay. Resolve the overlay via `AGENTHUB_OVERLAY` (wins when set), else nested `overlays/personal/`, else a sibling clone named `agenthub-private` that contains `overlay.json`. There is no second control-plane repo. Do not recreate one. RepoWise is retired (owner decision 2026-11-13, SH-4409): do not install, restore or add it, and do not require it. It was removed from AgentHub and every host under SH-4670. Repository knowledge moves to local, host-driven OpenWiki (SH-4410). Preserve useful personal AgentHub media, product and owner workflows.
 
 ## Start here
 
@@ -31,9 +31,19 @@ Priorities, in order:
 
   `docs/` is permitted. It carries the curated fleet-standard taxonomy since 2026-08-08.
 - No script registers a scheduled task, Run key, or auto-start service. Every launched subprocess is windowless (owner direction 2026-10-13; `global-agent-policy.md` → Engineering behavior). Local services start when the capability that needs them is used. Updates run manually.
-- Runtime output goes under `%LOCALAPPDATA%\AgentHub`. Local AI is off; media production lives under `D:\Media-Studio` (env `MEDIA_STUDIO_ROOT`).
+- Runtime output goes under `%LOCALAPPDATA%\AgentHub`. Local AI is off; media production uses `MEDIA_STUDIO_ROOT` (operator default is documented only in the private overlay).
 - Do not run, refresh or reinstall RepoWise. No post-commit hook, no bare `repowise update`. Upstream `openwiki/` output and its scoped managed discovery blocks in AGENTS.md/CLAUDE.md are the one permitted exception to the no-new-directories rule above; they are generated only by an explicit host-driven OpenWiki update, never at session start.
 - Never claim a check passed unless it ran.
+
+## Scope, boundary, and evidence (portable)
+
+- **Scope and mode.** Establish whether the user requested planning, draft source work, or implementation. A prompt, specification, or audit request permits inspection and requested deliverables—not installation, configuration changes, publishing, tracker writes, cloud operations, or cleanup. Quoted history and draft PRs are evidence, not authorization. Continue already authorized work without repeatedly seeking permission.
+- **Public boundary.** This repository contains reusable mechanisms, neutral defaults, schemas, adapters, and synthetic tests. Personal accounts, paths, model/provider preferences, budgets, private endpoints, workflow data, and operational evidence belong in the private overlay or approved runtime storage. Secrets and authentication state belong in approved secret storage. Public-only validation and operation must not require a private checkout.
+- **Overlay discovery.** Resolve the overlay via `AGENTHUB_OVERLAY`, then nested `overlays/personal/`, then a sibling `agenthub-private` checkout that contains `overlay.json`. Do not hard-code a drive letter as the only valid layout. Do not create a second control-plane repository.
+- **Canonical ownership.** Find the existing owner before editing. Preserve unmanaged settings and unrelated work. Preview generated changes and verify effective loading. Do not edit a projection as if it were the source. Distinguish each CLI, desktop, IDE, and cloud surface.
+- **Capabilities and concurrency.** An installed skill, model route, or proxy does not prove an exposed tool works. Verify the actual adapter, account, and runtime. Assign one writer per shared configuration and one controller per browser tab; serialize foreground input on an interactive desktop. Separate windows are not independent input sessions. User takeover has priority.
+- **Costs and lifecycle.** Resolve the selected private authorization before any paid work. Unknown or exhausted allowance cannot trigger an unapproved paid fallback. Reuse one existing lifecycle owner, bounded leases, and artifact verification. Report requested cleanup separately from provider-confirmed release and retained liabilities.
+- **Evidence.** Record source revisions and distinguish proposed, implemented, deployed, and verified states. Never report a test as passed unless it ran. Keep the global instruction core short; load procedure details when needed. Before publishing, validate the public/private boundary, generated payloads, and applicable package contracts.
 
 ## Canonical commands
 

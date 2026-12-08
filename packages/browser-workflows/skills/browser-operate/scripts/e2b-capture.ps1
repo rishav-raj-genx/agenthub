@@ -11,12 +11,10 @@ $destination = [IO.Path]::GetFullPath($Screenshot)
 if ($destination.Contains('=')) { throw 'Screenshot path cannot contain =.' }
 $source = if ($env:AGENTHUB_SOURCE) { $env:AGENTHUB_SOURCE } else { [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../../..')) }
 $runner = Join-Path $source 'scripts/e2b-run.mjs'
-if (-not $env:AGENTHUB_SOURCE -and -not (Test-Path -LiteralPath $runner -PathType Leaf) -and (Test-Path -LiteralPath 'C:/Repos/shmindmaster/agenthub/scripts/e2b-run.mjs' -PathType Leaf)) {
-    $source = 'C:/Repos/shmindmaster/agenthub'
-    $runner = Join-Path $source 'scripts/e2b-run.mjs'
-}
 if (-not (Test-Path -LiteralPath $runner -PathType Leaf)) { throw 'Set AGENTHUB_SOURCE to an AgentHub checkout containing scripts/e2b-run.mjs.' }
-$wrapper = if ($env:AGENTHUB_E2B_LAUNCHER) { $env:AGENTHUB_E2B_LAUNCHER } else { 'C:/Repos/shmindmaster/agenthub-private/scripts/e2b-run.ps1' }
+# Public default: node scripts/e2b-run.mjs. Operators may set AGENTHUB_E2B_LAUNCHER
+# to an overlay PowerShell wrapper; never hard-code a private checkout path here.
+$wrapper = if ($env:AGENTHUB_E2B_LAUNCHER) { $env:AGENTHUB_E2B_LAUNCHER } else { $null }
 $encodedUrl = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($uri.AbsoluteUri))
 $encodedText = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($ExpectedText))
 $command = @"
@@ -55,7 +53,7 @@ PY
 scrot /tmp/agenthub-browser.png
 "@
 $runArgs = @('--owner', $Owner, '--repo', $source, '--archive', '--template', 'desktop', '--minutes', '5', '--get', "/tmp/agenthub-browser.png=$destination", '--', $command)
-if (Test-Path -LiteralPath $wrapper -PathType Leaf) {
+if ($wrapper -and (Test-Path -LiteralPath $wrapper -PathType Leaf)) {
     $hostExe = (Get-Process -Id $PID).Path
     & $hostExe -NoProfile -File $wrapper @runArgs
 } else {

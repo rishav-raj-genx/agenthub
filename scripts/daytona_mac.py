@@ -6,7 +6,7 @@ one organization. No key value is ever printed or written to a file.
 
 Provisioning identifiers are supplied by environment variables so this public
 script carries no private infrastructure details. See the private guidance file
-`guidance/daytona-mac.md` for the current values.
+`guidance/mac-daytona.md` for the current values.
 
 Required env: DAYTONA_MAC_REGION, DAYTONA_MAC_MODEL, DAYTONA_MAC_SANDBOXES
 (comma-separated names), DAYTONA_MAC_RESERVATION_ID.
@@ -105,22 +105,47 @@ def main() -> None:
     if action == "stop" or action == "wake":
         if action == "stop":
             # Disable renewal first, independently of sandbox stop outcomes.
+            failures = []
+            pending = []
             try:
                 d.v2.reservations.update(reservation.id, auto_renew=False)
-                print("auto_renew disabled", reservation.id)
             except Exception as exc:
-                print("auto_renew disable FAILED", type(exc).__name__, str(exc)[:200], file=sys.stderr)
-            failures = []
+                failures.append(("auto_renew disable", reservation.id, type(exc).__name__, str(exc)[:200]))
+            # An accepted update is not proof of the current setting. Even an
+            # ambiguous update failure may have reached the provider, so read it
+            # back while preserving the failure exit status.
+            try:
+                current = d.v2.reservations.get(reservation.id)
+                print("reservation", {"id": current.id, "status": str(current.status), "auto_renew": current.auto_renew})
+                if current.auto_renew is not False:
+                    raise RuntimeError("Reservation renewal is not confirmed disabled")
+                print("auto_renew disabled", current.id)
+            except Exception as exc:
+                failures.append(("auto_renew verification", reservation.id, type(exc).__name__, str(exc)[:200]))
             for sandbox in boxes.values():
                 try:
                     if str(sandbox.state) != "stopped":
                         sandbox.stop()
-                    print("stopped", sandbox.name)
                 except Exception as exc:
-                    failures.append((sandbox.name, type(exc).__name__, str(exc)[:200]))
+                    failures.append(("stop", sandbox.name, type(exc).__name__, str(exc)[:200]))
+                try:
+                    current = d.v2.get(sandbox.id)
+                    print("sandbox", sandbox_summary(current))
+                    if str(current.state) == "stopping":
+                        pending.append((current.name, str(current.state)))
+                    elif str(current.state) != "stopped":
+                        raise RuntimeError(f"Sandbox is {current.state}, not confirmed stopped")
+                    else:
+                        print("stopped", current.name)
+                except Exception as exc:
+                    failures.append(("stop verification", sandbox.name, type(exc).__name__, str(exc)[:200]))
+            print("Reservation release is separate; this command does not release the reservation.")
             for failure in failures:
-                print("stop FAILED", *failure, file=sys.stderr)
-            if failures:
+                stage, *details = failure
+                print(stage, "FAILED", *details, file=sys.stderr)
+            for name, state in pending:
+                print("stop PENDING", name, "state", state, file=sys.stderr)
+            if failures or pending:
                 raise SystemExit(1)
             return
 

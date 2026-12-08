@@ -4,7 +4,7 @@ Read this when you start work in agenthub, need to orient, or need to know which
 
 ## Public-first layout
 
-This checkout tracks only public packages under `packages/`. Private capability packages and registry rows live in the private overlay on the operator machine: the `agenthub-private` clone beside this checkout, else the gitignored `overlays/personal/` tree, else `AGENTHUB_OVERLAY` (which wins when set). That tree has the same shape strangers get after `init`. There is no second AgentHub control-plane repo.
+This checkout tracks only public packages under `packages/`. Private capability packages and registry rows live in the private overlay on the operator machine. Resolution order (CapabilityGraph / sync): `AGENTHUB_OVERLAY` when set, else nested gitignored `overlays/personal/`, else a sibling clone named `agenthub-private` that contains `overlay.json`. The live operator overlay for this fleet is usually the sibling `agenthub-private` repo; `overlays/personal/` is the nested/gitignored shape strangers get after `init`. There is no second AgentHub control-plane repo.
 
 ## Knowledge authority
 
@@ -18,7 +18,7 @@ When they disagree, investigate rather than silently choosing one.
 
 1. `AGENTS.md`.
 2. `docs/README.md` → `docs/current-state.md`.
-3. `global-agent-policy.md`, the public global policy. An overlay host's effective policy is `overlays/personal/global-agent-policy.md`.
+3. `global-agent-policy.md`, the public global policy. An overlay host's effective policy is the resolved overlay's `global-agent-policy.md` (sibling `agenthub-private/` or nested `overlays/personal/`, with `AGENTHUB_OVERLAY` winning when set).
 4. `docs/development/repo-standard.md` when touching any other fleet repo.
 5. `registry/` entries relevant to the capability you are changing.
 6. Native source search, plus relevant `openwiki/` pages when present.

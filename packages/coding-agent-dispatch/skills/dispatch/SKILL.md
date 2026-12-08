@@ -29,14 +29,14 @@ the missing installation; do not search credentials or guess a cache version.
 
 ## Steps
 
-**E2B for everything possible** (builds, tests, coding-agent sandboxes). Lean
-Windows host (2026-12-08): no local WSL/Docker/VMware. Ladder:
-`references/compute.md` — if E2B cannot, **Daytona or AWS (cheaper wins)**;
-Mac/iOS = ondemand-mac; **Cloudflare = DNS only**. Personal workspace:
-`pwsh -NoProfile -File C:/Repos/shmindmaster/agenthub-private/scripts/e2b-run.ps1`
-with `--owner <project> --template <template>` (committed HEAD, artifacts,
-terminate). Details: `references/e2b-agents.md`, `e2b-gateway-storage.md`.
-`Invoke-CodingAgent.ps1` remains the local host dispatcher.
+Heavy work uses authorized remote compute per `references/compute.md` (not the
+operator workstation). Public runner:
+`node <AgentHub>/scripts/e2b-run.mjs --owner <project> --template <template> -- <cmd>`
+(committed HEAD, artifacts, terminate). Operators may set `AGENTHUB_E2B_LAUNCHER`
+to an overlay PowerShell wrapper when required. Preference order and exclusions
+live only in the private overlay. Details: `references/e2b-agents.md`,
+`e2b-gateway-storage.md`. `Invoke-CodingAgent.ps1` remains the local host
+dispatcher.
 
 Plan routes (Qwen, Z.ai, MiMo) for opencode, kilo, cline and factory are in
 `references/hosts.md` -> Plan routes. On Windows, keep Claude and Codex on
@@ -109,13 +109,14 @@ Exit codes: 0 child succeeded; 2 launch failure; 3 refusal (policy, autonomy, in
 - Use one local coding host at a time. Parallel remote work needs separate
   claims and non-overlapping write scopes. Claim actionable work before launch.
   An independent reviewer reviews the change.
-- Every brief names E2B as its compute lane and forbids local test suites,
-  package installs, builds, dev servers, browser automation, renders, WSL,
-  Docker and VMs on this PC: the child runs them with
-  `pwsh -NoProfile -File C:/Repos/shmindmaster/agenthub-private/scripts/e2b-run.ps1 --owner <project> --template agenthub-work-v1 -- <cmd>`,
-  commits first because only committed HEAD is sent, and uses a venv
-  (`python3 -m venv /tmp/v`) for pip. Destroy the sandbox when done
-  (`references/compute.md`).
+- Every brief names authorized remote compute as its lane and forbids local
+  test suites, package installs, builds, dev servers, browser automation,
+  renders, and local VMs/WSL/Docker as the default heavy path: the child runs
+  them with
+  `node <AgentHub>/scripts/e2b-run.mjs --owner <project> --template agenthub-work-v1 -- <cmd>`
+  (or `$env:AGENTHUB_E2B_LAUNCHER` when set), commits first because only
+  committed HEAD is sent, and uses a venv (`python3 -m venv /tmp/v`) for pip.
+  Destroy the sandbox when done (`references/compute.md`).
 - Every brief ends with the pull-request rule: open as draft, mark it ready for
   review (`gh pr ready`) when the work and tests are done, because that starts
   the Sentry Seer review and a draft is never reviewed, then fix or answer
