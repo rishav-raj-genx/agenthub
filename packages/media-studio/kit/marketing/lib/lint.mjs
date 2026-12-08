@@ -83,9 +83,9 @@ export function consentProblem(consent, { now = Date.now(), voiceName } = {}) {
   return null;
 }
 
-// The governed AssemblyAI script records only the voice slug, so a clone is known by slug. Same set as approvedOwners in
-// narration-preflight.mjs (the only private voices it will generate); tests/import-provider.test.mjs fails when they differ.
-export const OWNER_CLONE_VOICES = new Set(['sarosh-hussain']);
+// The governed AssemblyAI script records only the voice slug, so a clone is known by slug. Same public set as approvedOwners in
+// narration-preflight.mjs (empty: named clones live only in the overlay's privacy/assemblyai-clones.json); tests/import-provider.test.mjs fails when they differ.
+export const OWNER_CLONE_VOICES = new Set([]);
 function overlayCloneSlugs() {
   const extra = new Set();
   const root = process.env.AGENTHUB_OVERLAY;
@@ -111,7 +111,7 @@ const exceptionOk = (e) => Boolean(e) && String(e.reason || '').trim() && String
 export function entityProblem(brandEntity, recordEntity, exception, what, recordName = 'record') {
   if (exceptionOk(exception)) return null;
   const anyway = 'record an entityException {reason, approvedBy} to use it anyway';
-  if (!brandEntity) return `${what} is imported but brand.entity is missing; set brand.entity (abacare, mahumtech or personal) or ${anyway}`;
+  if (!brandEntity) return `${what} is imported but brand.entity is missing; set brand.entity (example-health, example-labs or personal) or ${anyway}`;
   if (!recordEntity) return `${what} cannot be attributed: the ${recordName} has no entity; add it or ${anyway}`;
   if (brandEntity === recordEntity) return null;
   return `${what} is for entity "${recordEntity}" but the brand is "${brandEntity}"; record an entityException {reason, approvedBy} to use it anyway`;

@@ -292,14 +292,25 @@ test('a clone or private voice in a receipt requires ownerVoice', async () => {
 });
 
 test('a governed owner clone is known by its voice slug, which is all the AssemblyAI script records', async () => {
-  for (const slug of OWNER_CLONE_VOICES) {
-    const f = fixture({ voice: { voiceId: 'fixture-voice' }, mutate: setLines((l) => ({ ...l, receipt: { ...l.receipt, voice: slug } })) });
-    assert.ok(codes(lint(f.spec, f.dir)).includes('owner-voice'), `${slug} in a receipt`);
-    await assert.rejects(voiceStage(ctxFor(f)), /ownerVoice/);
+  // Named clones come only from the overlay's privacy/assemblyai-clones.json; the public set is empty.
+  const overlay = mkdtempSync(join(tmpdir(), 'agenthub-overlay-'));
+  mkdirSync(join(overlay, 'privacy'));
+  writeFileSync(join(overlay, 'privacy', 'assemblyai-clones.json'), JSON.stringify({ 'owner-clone': 'synthetic-id' }));
+  const previous = process.env.AGENTHUB_OVERLAY;
+  try {
+    process.env.AGENTHUB_OVERLAY = overlay;
+    for (const slug of [...OWNER_CLONE_VOICES, 'owner-clone']) {
+      const f = fixture({ voice: { voiceId: 'fixture-voice' }, mutate: setLines((l) => ({ ...l, receipt: { ...l.receipt, voice: slug } })) });
+      assert.ok(codes(lint(f.spec, f.dir)).includes('owner-voice'), `${slug} in a receipt`);
+      await assert.rejects(voiceStage(ctxFor(f)), /ownerVoice/);
+    }
+    const named = fixture({ voice: { voiceId: 'owner-clone' }, mutate: setLines((l) => ({ ...l, receipt: { ...l.receipt, voice: undefined } })) });
+    assert.ok(codes(lint(named.spec, named.dir)).includes('owner-voice'), 'voiceId alone');
+    assert.ok(!codes(lint(fixture().spec, fixture().dir)).includes('owner-voice'), 'a stock voice is unaffected');
+  } finally {
+    if (previous === undefined) delete process.env.AGENTHUB_OVERLAY; else process.env.AGENTHUB_OVERLAY = previous;
+    rmSync(overlay, { recursive: true, force: true });
   }
-  const named = fixture({ voice: { voiceId: [...OWNER_CLONE_VOICES][0] }, mutate: setLines((l) => ({ ...l, receipt: { ...l.receipt, voice: undefined } })) });
-  assert.ok(codes(lint(named.spec, named.dir)).includes('owner-voice'), 'voiceId alone');
-  assert.ok(!codes(lint(fixture().spec, fixture().dir)).includes('owner-voice'), 'a stock voice is unaffected');
 });
 
 test('the clone slugs are exactly the private voices narration-preflight.mjs will generate', () => {
@@ -310,11 +321,11 @@ test('the clone slugs are exactly the private voices narration-preflight.mjs wil
 });
 
 test('entity: brand and manifest must agree unless an exception is recorded, and the ledger row names the entity', async () => {
-  const entityBrand = { ...brand, entity: 'abacare' };
+  const entityBrand = { ...brand, entity: 'example-health' };
   const f = fixture();
   const clash = lintSpec(f.spec, entityBrand, { adSchema, brandSchema, specDir: f.dir });
-  assert.ok(clash.errors.some((e) => e.code === 'entity' && /personal.*abacare/.test(e.message)), JSON.stringify(clash.errors));
-  await assert.rejects(voiceStage(ctxFor(f, {}, { brand: entityBrand })), /entity.*personal.*abacare/);
+  assert.ok(clash.errors.some((e) => e.code === 'entity' && /personal.*example-health/.test(e.message)), JSON.stringify(clash.errors));
+  await assert.rejects(voiceStage(ctxFor(f, {}, { brand: entityBrand })), /entity.*personal.*example-health/);
   const excepted = structuredClone(f.spec);
   excepted.voice.entityException = { reason: 'Owner approved cross-entity use', approvedBy: 'Fixture Owner' };
   assert.deepEqual(lintSpec(excepted, entityBrand, { adSchema, brandSchema, specDir: f.dir }).errors.filter((e) => e.code === 'entity'), []);
@@ -382,12 +393,12 @@ test('b-roll receipt entity follows the same rule', () => {
   const still = png(2);
   writeFileSync(join(f.dir, 'e.png'), still);
   const s = structuredClone(f.spec);
-  s.beats.push({ id: 'B3', kind: 'broll', broll: { provider: 'import', file: 'e.png', sha256: sha(still), source: 'runware', aiGenerated: true, prompt: 'an abstract field of soft light', receipt: { provider: 'runware', requestId: 'r', outputSha256: sha(still), entity: 'mahumtech' } } });
+  s.beats.push({ id: 'B3', kind: 'broll', broll: { provider: 'import', file: 'e.png', sha256: sha(still), source: 'runware', aiGenerated: true, prompt: 'an abstract field of soft light', receipt: { provider: 'runware', requestId: 'r', outputSha256: sha(still), entity: 'example-labs' } } });
   const entityErrors = (b) => lintSpec(s, b, { adSchema, brandSchema, specDir: f.dir }).errors.filter((e) => e.code === 'entity' && e.where === 'main/B3');
-  assert.deepEqual(entityErrors({ ...brand, entity: 'mahumtech' }), []);
-  assert.ok(entityErrors({ ...brand, entity: 'abacare' }).length > 0);
+  assert.deepEqual(entityErrors({ ...brand, entity: 'example-labs' }), []);
+  assert.ok(entityErrors({ ...brand, entity: 'example-health' }).length > 0);
   s.beats[2].broll.entityException = { reason: 'Owner approved cross-entity use', approvedBy: 'Fixture Owner' };
-  assert.deepEqual(entityErrors({ ...brand, entity: 'abacare' }), []);
+  assert.deepEqual(entityErrors({ ...brand, entity: 'example-health' }), []);
 });
 
 test('imported rows stay zero-cost but record what was paid elsewhere', async () => {

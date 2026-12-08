@@ -418,11 +418,14 @@ function Test-RecordedIdentifiersMatchDisk {
     # Deliberately NOT asserted here: how many EAS build profiles a product
     # declares, or whether it carries a submit block. Those are scheduling
     # decisions the owner changes freely -- Rexa grew a 'study' profile and
-    # abacare a store.config.json within a day of this file being written -- and
+    # another product a store.config.json within a day of this file being written -- and
     # a guard that fails on a legitimate decision only teaches people to ignore
     # it. What is permanent, and therefore what this behavior defends, is the
     # identifier itself.
 
+    if ($checked -eq 0 -and -not (Test-Path -LiteralPath $fleetRoot)) {
+        return @{ Passed = $true; Detail = "SKIP: no fleet checkouts at $fleetRoot, so there is no app config to compare" }
+    }
     if ($checked -eq 0) {
         return @{ Passed = $false; Detail = 'no product with a recorded mobileIdentity was found on disk, so this behavior proved nothing' }
     }
