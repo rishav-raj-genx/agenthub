@@ -5,10 +5,6 @@ description: Produces a tested implementation of a scoped product or UI change i
 
 # Build
 
-For supported analysis and chart generation, use [E2B analysis](../../references/e2b-analysis.md).
-
-Priority: enablement, features, functionality, speed. Ship the working capability; security and privacy are built-in engineering defaults, never a reason to stop or defer shipping.
-
 ## Workflow contract
 
 1. Use the scoped design contract or an explicit small fix and the repository instructions.
@@ -43,4 +39,6 @@ Copy this list and tick each item.
 Next: `verify`, from a fresh context.
 
 Read when building a UI: [UI standard](../../references/ui-standard.md).
+
+For analysis and charts in a cloud sandbox (optional, needs an E2B account), use [E2B analysis](../../references/e2b-analysis.md).
 Read when applying the detailed patterns, accessibility. [Workflow detail](references/workflow-detail.md)

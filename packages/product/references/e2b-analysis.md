@@ -1,6 +1,6 @@
 # Data analysis and charts with E2B
 
-Use the E2B Code Interpreter for supported analysis, computations and visualizations. Supply synthetic or public input by default; narrower data scopes require private-overlay authorization when that overlay is present. The script needs `E2B_API_KEY` in its process environment, resolved from the correct workspace through the authorized unattended secret mechanism. It installs a pinned `@e2b/code-interpreter` SDK into the AgentHub runtime cache on first use.
+Optional. If you have an [E2B](https://e2b.dev) account, this script runs analysis, computations and charts in an E2B Code Interpreter sandbox instead of on your machine. Use synthetic or public input unless you are allowed to send the data to E2B. The script reads `E2B_API_KEY` from its process environment; it does nothing without one. On first use it installs a pinned `@e2b/code-interpreter` SDK into a local cache folder (`%LOCALAPPDATA%\AgentHub\e2b` on Windows, the system temp folder elsewhere). It sends your scripts and inputs to E2B's cloud.
 
 ```powershell
 node packages/product/scripts/e2b-analysis.mjs --owner my-project --script analysis.py --input sample.csv=/home/user/sample.csv --output analysis-output
