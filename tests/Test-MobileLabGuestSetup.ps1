@@ -373,9 +373,15 @@ try {
 
     # ------------------------------------------------------------- Xcode facts
     $oldXcode = Invoke-Setup (New-Case 'xcode-older') -Env @{ STUB_XCODE = '26.5' }
-    Report 'an Xcode below the x86_64 ceiling is reported, not fatal' (
-        $oldXcode.ExitCode -eq 0 -and $oldXcode.Text -match "NOTE: guest runs Xcode 26\.5; the newest Xcode this .+ guest can run is $([regex]::Escape($xcodeCeiling))"
-    ) "exit=$($oldXcode.ExitCode) out=$($oldXcode.Text)"
+    if ([string]::IsNullOrWhiteSpace($xcodeCeiling)) {
+        Report 'Apple-silicon ondemand-mac has no fixed Xcode ceiling; setup still succeeds' (
+            $oldXcode.ExitCode -eq 0 -and $oldXcode.Text -match 'Xcode 26\.5' -and $oldXcode.Text -notmatch 'FATAL:.*Xcode'
+        ) "exit=$($oldXcode.ExitCode) out=$($oldXcode.Text)"
+    } else {
+        Report 'an Xcode below the guest ceiling is reported, not fatal' (
+            $oldXcode.ExitCode -eq 0 -and $oldXcode.Text -match "NOTE: guest runs Xcode 26\.5; the newest Xcode this .+ guest can run is $([regex]::Escape($xcodeCeiling))"
+        ) "exit=$($oldXcode.ExitCode) out=$($oldXcode.Text)"
+    }
     $noRuntimeCase = New-Case 'no-runtime'
     Set-State $noRuntimeCase 'no_runtime'
     $noRuntime = Invoke-Setup $noRuntimeCase
@@ -400,10 +406,10 @@ try {
     $probeForeign = @($probe -split "`n" | Where-Object { $_ -match '\bkill\s+-' -and $_ -notmatch 'kill\s+-[0-9A-Z]+\s+"\$(doctor_pid|doctor_child)"' })
     Report 'the foreign-kill guard itself detects a kill of another pid' ($probeForeign.Count -eq 1) "probe=$($probeForeign -join ' | ')"
     $registry = Get-Content -LiteralPath (Join-Path $repoRoot 'registry\mobile-development.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-    Report 'registry records the x86_64 Xcode ceiling with its primary source, and guest sync ships it' (
-        $registry.expectations.xcode.guestArchitecture -eq 'x86_64' -and
-        $registry.expectations.xcode.maxCompatibleVersion -match '^26\.' -and
-        $registry.expectations.xcode.source -like 'https://developer.apple.com/*xcode-27-release-notes*' -and
+    Report 'registry records Apple-silicon ondemand-mac Xcode expectations, and guest sync ships the field' (
+        $registry.expectations.xcode.guestArchitecture -eq 'arm64' -and
+        $null -eq $registry.expectations.xcode.maxCompatibleVersion -and
+        $registry.expectations.xcode.ceilingReason -match '(?i)Apple silicon|ondemand-mac' -and
         (Get-Content -LiteralPath $syncScript -Raw -Encoding UTF8) -match 'XCODE_MAX_COMPATIBLE=.+expectations\.xcode\.maxCompatibleVersion'
     ) "xcode=$($registry.expectations.xcode | ConvertTo-Json -Compress)"
 }

@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 Behavior tests for the canonical mobile-development contract.
 
@@ -185,12 +185,13 @@ Report 'canonical contract has stable top-level ownership and authorities' (
     $contract.status -eq 'active-canonical' -and $contract.entrypoint -eq 'packages/mobile-development/mobile.ps1' -and `
     $contract.authorities.productScope -eq 'registry/mobile-scope.json' -and `
     $contract.authorities.appiumMcp -eq 'registry/mcps.json#appium-mobile' -and `
-    $contract.authorities.vmx -eq 'D:/VMs/macOS-Tahoe-AMD/macos.vmx'
+    $null -eq $contract.authorities.vmx -and `
+    $contract.authorities.mac -eq 'packages/mobile-development/skills/mobile-device-lab/references/mac.md'
 ) 'Top-level identity or sole-authority references drifted.'
 
 $expectedPrimary = @('scope.resolve','platform.expo-baseline','development.metro','build.android-apk','build.ios-simulator','device.android-emulator','device.ios-simulator','inspect.appium','test.unit-component','test.maestro','test.mobile-web','evidence.capture','guest.sync','health.check')
 $expectedSpecialty = @('build.ios-signed','device.physical','delivery.eas-store','integration.push','integration.deep-links','observability.mobile')
-$expectedResources = @('mobile-scope-registry','windows-mobile-toolchain','windows-hypervisor-platform','vmware-workstation','macos-guest-vm','android-avd','ios-simulator')
+$expectedResources = @('mobile-scope-registry','windows-mobile-toolchain','windows-hypervisor-platform','ondemand-mac-provider','ondemand-mac','vmware-workstation','macos-guest-vm','android-avd','ios-simulator')
 $expectedServices = @('adb','metro','ssh','guest-appium','appium-mcp')
 $expectedOutOfScope = @('detox','maestro-mcp','wsl-android-e2e','android-studio','nested-virtualization','second-vm-nic','routine-cloud-builds','cloud-device-farms')
 
@@ -402,7 +403,8 @@ Report 'native activation registry retains automatic MCP startup through the ena
 
 $catalog = Invoke-MobileJson @('catalog','inspect.appium')
 $catalogMatch = 'inspect.appium' -in @($catalog.Result.matches.id)
-$catalogOk = [bool]($catalog.ExitCode -eq 0 -and $catalogMatch -and ([string]$catalog.Result.resolved.appiumMcpPackage -ceq ($pinArgs -join '')) -and $catalog.Result.resolved.vmxHardware.exists)
+$vmxResolved = $catalog.Result.resolved.vmxHardware
+$catalogOk = [bool]($catalog.ExitCode -eq 0 -and $catalogMatch -and ([string]$catalog.Result.resolved.appiumMcpPackage -ceq ($pinArgs -join '')) -and $null -ne $vmxResolved -and -not [bool]$vmxResolved.exists -and [string]$vmxResolved.path -eq '')
 Report 'catalog query resolves canonical records plus authoritative live facts' $catalogOk "match=$catalogMatch exit=$($catalog.ExitCode) output=$($catalog.Output -join ' ')"
 $includeScope = Invoke-MobileJson @('scope','rexa')
 $noNativeScope = Invoke-MobileJson @('scope','agenthub')
@@ -461,31 +463,24 @@ Report 'health-sensitive evidence guidance is synthetic-only' (
     $labSkillText -match 'Never capture[\s\S]*real patient data'
 ) 'Capture guidance could expose PHI or private patient evidence.'
 
-$vmx = ([string]$contract.authorities.vmx) -replace '/', '\'
-$vmxText = if (Test-Path -LiteralPath $vmx) { Get-Content -LiteralPath $vmx -Raw -Encoding UTF8 } else { '' }
-$vmxCpu = if ($vmxText -match '(?m)^numvcpus\s*=\s*"([0-9]+)"') { [int]$Matches[1] } else { $null }
-$vmxMemory = if ($vmxText -match '(?m)^memsize\s*=\s*"([0-9]+)"') { [int]$Matches[1] } else { $null }
-Report 'VMX path resolves without touching the VM tree' (Test-Path -LiteralPath $vmx -PathType Leaf) "vmx=$vmx"
-$vmReadmePath = 'D:\VMs\macOS-Tahoe-AMD\README.md'
-$vmReadmeText = if (Test-Path -LiteralPath $vmReadmePath) { Get-Content -LiteralPath $vmReadmePath -Raw -Encoding UTF8 } else { '' }
-Report 'VM README is a thin canonical pointer with no copied runtime contract' (
-    $vmReadmeText -match [regex]::Escape('C:\Repos\shmindmaster\agenthub\packages\mobile-development\mobile.ps1') -and `
-    $vmReadmeText -match 'There is no retained external VM backup' -and `
-    $vmReadmeText -match 'must not modify VM disks' -and `
-    $vmReadmeText -notmatch 'D:\\Downloads|boot entry|vCPU|GB RAM|fixed IP|192\.168\.'
-) 'The external VM document copied mutable hardware/network facts or dead operational guidance.'
-Report 'catalog parses VM hardware live and registry records no copied values' (
-    $catalog.Result.resolved.vmxHardware.vcpu -eq $vmxCpu -and `
-    $catalog.Result.resolved.vmxHardware.memoryMb -eq $vmxMemory -and `
-    $contract.resources[4].hardwareDiscovery.recordValuesHere -eq $false -and `
-    -not $contract.resources[4].PSObject.Properties['vcpu'] -and `
-    -not $contract.resources[4].PSObject.Properties['memoryMb']
-) "catalog=$($catalog.Result.resolved.vmxHardware | ConvertTo-Json -Compress) liveCpu=$vmxCpu liveMemory=$vmxMemory"
-Report 'VMX authority is single-sourced at authorities.vmx' (
-    $contract.resources[4].vmxAuthorityRef -eq 'authorities.vmx' -and `
-    -not $contract.resources[4].PSObject.Properties['vmxAuthority'] -and `
-    ([regex]::Matches(($contract | ConvertTo-Json -Depth 20), [regex]::Escape('D:/VMs/macOS-Tahoe-AMD/macos.vmx'))).Count -eq 1
-) 'The macOS guest resource copied the VMX literal instead of referencing authorities.vmx.'
+Report 'local VMX authority is retired (no path, no D:/VMs tree required)' (
+    $null -eq $contract.authorities.vmx -and `
+    -not (Test-Path -LiteralPath 'D:\VMs\macOS-Tahoe-AMD\macos.vmx' -PathType Leaf)
+) "vmx=$($contract.authorities.vmx)"
+Report 'local VMware README tree is not required for ondemand-mac' (
+    -not (Test-Path -LiteralPath 'D:\VMs\macOS-Tahoe-AMD\README.md' -PathType Leaf) -or `
+    ((Get-Content -LiteralPath 'D:\VMs\macOS-Tahoe-AMD\README.md' -Raw -Encoding UTF8) -match '(?i)retired|ondemand-mac')
+) 'A leftover local VM README still looks like an active runtime contract.'
+$macGuest = @($contract.resources | Where-Object { $_.id -eq 'ondemand-mac' })[0]
+$retiredVmx = @($contract.resources | Where-Object { $_.id -eq 'macos-guest-vm' })[0]
+$activeJson = ($contract.resources | Where-Object { [string]$_.status -ne 'retired' } | ConvertTo-Json -Depth 20)
+Report 'ondemand-mac guest is the active iOS VM authority (local VMX retired 2026-12-08)' (
+    $null -eq $contract.authorities.vmx -and `
+    $macGuest.providerId -eq 'ondemand-mac-provider' -and `
+    $macGuest.authorityRef -eq 'authorities.mac' -and `
+    $retiredVmx.status -eq 'retired' -and `
+    ([regex]::Matches([string]$activeJson, [regex]::Escape('D:/VMs/macOS-Tahoe-AMD/macos.vmx'))).Count -eq 0
+) "macGuest=$($macGuest | ConvertTo-Json -Compress)"
 
 $activeScriptText = @($startText,$gateText,$idleText,$syncGuestText,$mcpSmokeText) -join "`n"
 $copiedExpectationLiterals = @(
@@ -641,17 +636,14 @@ $androidMatch = Get-MobileRuntimeProcessMatch -Platform android -Processes $andr
 $wrongAvdProcesses = @($androidProcesses[0], [pscustomobject]@{ Name='qemu-system-x86_64.exe'; ProcessId=103; ExecutablePath="$syntheticSdk\emulator\qemu\windows-x86_64\qemu-system-x86_64.exe"; CommandLine='qemu-system-x86_64.exe -avd unrelated-api36' })
 $wrongAvd = Get-MobileRuntimeProcessMatch -Platform android -Processes $wrongAvdProcesses -AndroidSdkRoot $syntheticSdk -AvdConfigText "image.sysdir.1=system-images\android-$canonicalApi\google_apis\x86_64\"
 $wrongApi = Get-MobileRuntimeProcessMatch -Platform android -Processes $androidProcesses -AndroidSdkRoot $syntheticSdk -AvdConfigText 'image.sysdir.1=system-images\android-35\google_apis\x86_64\'
-$canonicalVmx = (([string]$contract.authorities.vmx) -replace '/', '\')
-$iosMatch = Get-MobileRuntimeProcessMatch -Platform ios -Processes @([pscustomobject]@{ Name='vmware-vmx.exe'; ProcessId=201; ExecutablePath='C:\Program Files\VMware\VMware Workstation\x64\vmware-vmx.exe'; CommandLine="vmware-vmx.exe `"$canonicalVmx`"" })
-$wrongIos = Get-MobileRuntimeProcessMatch -Platform ios -Processes @([pscustomobject]@{ Name='vmware-vmx.exe'; ProcessId=202; ExecutablePath='C:\Program Files\VMware\VMware Workstation\x64\vmware-vmx.exe'; CommandLine='vmware-vmx.exe "C:\unrelated\macos.vmx"' })
-$iosTrailingCollision = Get-MobileRuntimeProcessMatch -Platform ios -Processes @([pscustomobject]@{ Name='vmware-vmx.exe'; ProcessId=203; ExecutablePath='C:\Program Files\VMware\VMware Workstation\x64\vmware-vmx.exe'; CommandLine="vmware-vmx.exe `"$canonicalVmx.backup`"" })
-$iosLeadingCollision = Get-MobileRuntimeProcessMatch -Platform ios -Processes @([pscustomobject]@{ Name='vmware-vmx.exe'; ProcessId=204; ExecutablePath='C:\Program Files\VMware\VMware Workstation\x64\vmware-vmx.exe'; CommandLine="vmware-vmx.exe `"prefix-$canonicalVmx`"" })
+$iosLocalVmx = Get-MobileRuntimeProcessMatch -Platform ios -Processes @([pscustomobject]@{ Name='vmware-vmx.exe'; ProcessId=201; ExecutablePath='C:\Program Files\VMware\VMware Workstation\x64\vmware-vmx.exe'; CommandLine='vmware-vmx.exe "D:\VMs\macOS-Tahoe-AMD\macos.vmx"' })
+$iosUnrelated = Get-MobileRuntimeProcessMatch -Platform ios -Processes @([pscustomobject]@{ Name='vmware-vmx.exe'; ProcessId=202; ExecutablePath='C:\Program Files\VMware\VMware Workstation\x64\vmware-vmx.exe'; CommandLine='vmware-vmx.exe "C:\unrelated\macos.vmx"' })
 Report 'runtime matching requires canonical Android SDK, AVD, and API evidence' (
     $androidMatch.ready -and $androidMatch.android.avdConfigMatchesApi -and -not $wrongAvd.ready -and -not $wrongApi.ready
 ) "canonical=$($androidMatch | ConvertTo-Json -Depth 5 -Compress) wrongAvdReady=$($wrongAvd.ready) wrongApiReady=$($wrongApi.ready)"
-Report 'runtime matching requires the authoritative iOS VMX as an exact command-line token' (
-    $iosMatch.ready -and -not $wrongIos.ready -and -not $iosTrailingCollision.ready -and -not $iosLeadingCollision.ready
-) "canonicalReady=$($iosMatch.ready) unrelatedReady=$($wrongIos.ready) trailingCollisionReady=$($iosTrailingCollision.ready) leadingCollisionReady=$($iosLeadingCollision.ready) path=$canonicalVmx"
+Report 'runtime matching never treats local VMware as a ready iOS lane (ondemand-mac)' (
+    $null -eq $contract.authorities.vmx -and -not $iosLocalVmx.ready -and -not $iosUnrelated.ready
+) "localReady=$($iosLocalVmx.ready) unrelatedReady=$($iosUnrelated.ready)"
 $readyHealthInvocation = Get-MobileRuntimeHealthInvocation -Platform android -ProcessCheck $androidMatch
 $blockedHealthInvocation = Get-MobileRuntimeHealthInvocation -Platform android -ProcessCheck $wrongAvd
 Report 'deep health invocation delegates only after a successful process match' (
@@ -730,7 +722,7 @@ $savedAllow = $env:AGENTHUB_ALLOW_LOCAL_VM
 try {
     Remove-Item Env:AGENTHUB_ALLOW_LOCAL_VM -ErrorAction SilentlyContinue
     $refused = & $guestModule { Invoke-MobileLabVmrunStart -VmrunPath 'C:\does-not-exist\vmrun.exe' -Vmx 'C:\does-not-exist\x.vmx' }
-    Report 'the retired local VM is never started without AGENTHUB_ALLOW_LOCAL_VM=1' ($refused.ExitCode -eq 3 -and "$($refused.Output)" -match 'forge-mac') "exit=$($refused.ExitCode) output=$($refused.Output)"
+    Report 'the retired local VM is never started without AGENTHUB_ALLOW_LOCAL_VM=1' ($refused.ExitCode -eq 3 -and "$($refused.Output)" -match 'ondemand-mac') "exit=$($refused.ExitCode) output=$($refused.Output)"
 } finally {
     if ($null -ne $savedAllow) { $env:AGENTHUB_ALLOW_LOCAL_VM = $savedAllow }
     Remove-Module $guestModule -Force -ErrorAction SilentlyContinue

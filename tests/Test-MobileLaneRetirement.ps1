@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 Behavior tests for the retired droplet Android lane and its E2B successor.
 
@@ -49,36 +49,43 @@ $retiredTests = @('Test-MobileLabArchiveChunks.ps1', 'Test-MobileLabLaunchUrl.ps
     Where-Object { Test-Path -LiteralPath (Join-Path $repoRoot "tests/$_") }
 Report 'the tests of the removed remote worker are removed with it' (@($retiredTests).Count -eq 0) "still present: $(@($retiredTests) -join ', ')"
 
-# 3. The Daytona Mac reference records the rules the owner set, and the skill points at it.
-$macPath = Join-Path $labRoot 'references/daytona-mac.md'
+# 3. Mac lane docs: ondemand-mac first; Daytona Mac needs owner approval; skill points at simple names.
+$macPath = Join-Path $labRoot 'references/mac-daytona.md'
+$ondemandPath = Join-Path $labRoot 'references/mac.md'
+$computePath = Join-Path $labRoot 'references/compute.md'
 $mac = if (Test-Path -LiteralPath $macPath) { Read-Text $macPath } else { '' }
+$ondemand = if (Test-Path -LiteralPath $ondemandPath) { Read-Text $ondemandPath } else { '' }
 $skill = Read-Text (Join-Path $labRoot 'SKILL.md')
-Report 'daytona-mac.md records the reservation rules and SKILL.md points at it and at the macOS VM' (
-    $mac -match 'base-macos' -and $mac -match 'us-east-bos-1' -and $mac -match 'reservation' -and
-    $mac -match '(?i)owner approval' -and $mac -match '(?i)renewal' -and $mac -match '24-hour' -and
-    $mac -match '(?i)verified on simulator only' -and $mac -match 'daytona_mac\.py status' -and $mac -match 'no /dev/kvm|KVM' -and
-    $skill -match 'references/daytona-mac\.md' -and $skill -match 'references/forge-mac\.md' -and
-    (Test-Path -LiteralPath (Join-Path $labRoot 'forge/mac'))
-) 'The Daytona Mac reference or its SKILL link is missing or incomplete.'
+Report 'mac.md / mac-daytona.md / compute.md exist and SKILL.md points at them' (
+    (Test-Path -LiteralPath $macPath) -and (Test-Path -LiteralPath $ondemandPath) -and (Test-Path -LiteralPath $computePath) -and
+    $mac -match '(?i)owner' -and $mac -match '(?i)24h|24-hour' -and $mac -match '(?i)AWS' -and
+    $ondemand -match '(?i)ondemand|Mac vendor|per-second' -and $ondemand -match '(?i)Cloudflare' -and
+    $skill -match 'references/mac-daytona\.md' -and $skill -match 'references/mac\.md' -and
+    -not (Test-Path -LiteralPath (Join-Path $labRoot 'forge/mac')) -and
+    -not (Test-Path -LiteralPath (Join-Path $labRoot 'references/forge-mac.md')) -and
+    -not (Test-Path -LiteralPath (Join-Path $labRoot 'references/ondemand-mac.md')) -and
+    -not (Test-Path -LiteralPath (Join-Path $labRoot 'references/daytona-mac.md'))
+) 'Mac lane docs or SKILL links are missing or still use old filenames.'
 
-# 4. Only the macOS VM files and the pages that route to them name the droplet; nothing else does.
-$macFiles = @('skills[\\/]mobile-device-lab[\\/]forge[\\/]', 'references[\\/]forge-mac\.md$', 'references[\\/]mobile-mcp\.md$', 'references[\\/]daytona-mac\.md$', 'mobile-device-lab[\\/]SKILL\.md$', 'MobileLabGuest\.psm1$', '^mobile\.ps1$') -join '|'
+# 4. No DigitalOcean/forge Mac leftovers outside the mac lane docs.
+$forbid = '(?i)forge\.shtrial|/opt/forge|forge guest|retired-do-host|dockurr/macos|/opt/macos/compose'
+$macFiles = @('references[\\/]mac\.md$', 'references[\\/]mac-daytona\.md$', 'references[\\/]compute\.md$', 'references[\\/]lab-operations\.md$', 'references[\\/]mobile-mcp\.md$', 'mobile-device-lab[\\/]SKILL\.md$', 'MobileLabGuest\.psm1$', '^mobile\.ps1$') -join '|'
 $hits = @(Get-ChildItem -LiteralPath $packageRoot -Recurse -File -Force |
     Where-Object { $_.FullName -notmatch '[\/](node_modules|fixtures)[\/]' } |
     Where-Object { $_.FullName.Substring($packageRoot.Length + 1) -notmatch $macFiles } |
-    Where-Object { (Read-Text $_.FullName) -match '(?i)sh-forge|ssh forge|forge-mac|forge\.shtrial|/opt/forge|forge guest' } |
+    Where-Object { (Read-Text $_.FullName) -match $forbid } |
     ForEach-Object { $_.FullName.Substring($packageRoot.Length + 1) })
-Report 'only the macOS VM files point an agent at the droplet' ($hits.Count -eq 0) "files=$($hits -join ',')"
+Report 'package has no forge/DigitalOcean Mac leftovers outside mac lane docs' ($hits.Count -eq 0) "files=$($hits -join ',')"
 
 $registryHits = @('registry/mobile-scope.json', 'registry/mcps.json') |
-    Where-Object { (Read-Text (Join-Path $repoRoot $_)) -match '(?i)sh-forge|ssh forge|forge-mac|forge\.shtrial|forge guest' }
-Report 'the scope and MCP registries do not name the droplet' (@($registryHits).Count -eq 0) "files=$(@($registryHits) -join ',')"
+    Where-Object { (Read-Text (Join-Path $repoRoot $_)) -match $forbid }
+Report 'the scope and MCP registries do not name forge/DO Mac hosts' (@($registryHits).Count -eq 0) "files=$(@($registryHits) -join ',')"
 
-# 5. The retired local VMware VM refusal names the droplet's macOS VM.
+# 5. The retired local VMware VM refusal points at ondemand-mac (mac.md).
 $guestText = Read-Text (Join-Path $labRoot 'scripts/MobileLabGuest.psm1')
-Report 'the retired-VM refusal names the macOS VM route' (
-    $guestText -match 'AGENTHUB_ALLOW_LOCAL_VM' -and $guestText -match 'references/forge-mac\.md'
-) 'MobileLabGuest.psm1 omits the macOS VM route.'
+Report 'the retired-VM refusal names the ondemand-mac route' (
+    $guestText -match 'AGENTHUB_ALLOW_LOCAL_VM' -and $guestText -match 'references/mac\.md'
+) 'MobileLabGuest.psm1 omits the ondemand-mac route.'
 
 # 6. The runner kit that served forge is not shipped any more, and the runbook keeps only the short status.
 $runbook = Read-Text (Join-Path $repoRoot 'docs/runbooks/do-interim-release.md')

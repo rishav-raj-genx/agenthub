@@ -25,7 +25,9 @@ Method:
    are files, not skills).
 2. Use one isolated named agent-browser session for the run, headless, and
    close that session when finished. Never attach to a personal browser or
-   take keyboard focus.
+   take keyboard focus. Signed-in Chrome/Edge via Browse or BrowserSkill is
+   out of scope for this droid; the parent Factory session uses those for
+   interactive logged-in work.
 3. Snapshot before choosing element refs; re-snapshot after navigation. Quote
    refs in PowerShell (for example `'@e4'`). Screenshot paths are positional.
 4. Save screenshots as evidence into the working directory you were started in

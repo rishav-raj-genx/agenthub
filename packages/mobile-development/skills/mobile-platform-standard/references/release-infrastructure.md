@@ -1,4 +1,4 @@
-# Release infrastructure
+﻿# Release infrastructure
 
 Read when setting up Apple or Google accounts, API keys, beta lanes or EAS variables, or installing an .ipa from Windows. Account-level setup is shared by all fleet mobile products; create no per-product developer accounts.
 
@@ -48,8 +48,8 @@ An App Store Connect API key (or an exported `.p12`) removes the credential fetc
 | Target | Command | Where |
 | --- | --- | --- |
 | Android APK | `gradlew` (see mobile-device-lab `references/lab-operations.md`) | Windows |
-| iOS Simulator `.app` | `xcodebuild`, `ios.simulator: true` | macOS guest |
-| Signed iOS `.ipa` | `eas build --platform ios --profile <p> --local` | macOS guest |
+| iOS Simulator `.app` | `xcodebuild`, `ios.simulator: true` | ondemand-mac |
+| Signed iOS `.ipa` | `eas build --platform ios --profile <p> --local` | ondemand-mac |
 
 `--local` contacts Expo only for the project check and credentials. Zero identities from `security find-identity -v -p codesigning` is normal afterwards (throwaway keychain); check for the signed artifact.
 
