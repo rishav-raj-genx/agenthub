@@ -616,6 +616,28 @@ real_client, real_sleep = gpu.get_daytona_client, gpu.time.sleep
 gpu.time.sleep = lambda s: None
 secret_value = "hf_synthetic_secret_value_123"
 os.environ["HF_TOKEN"] = secret_value
+
+# Commands that write to a volume or the gateway stop at the placeholder catalog, before Daytona
+def no_daytona():
+    raise AssertionError("the placeholder catalog must stop the command before Daytona")
+
+gpu.get_daytona_client = no_daytona
+for command, argv in (
+    (gpu.cmd_prefill, ["prefill", "media"]),
+    (gpu.cmd_save_cache, ["save-cache", "engineering"]),
+    (gpu.cmd_reconcile, ["reconcile"]),
+):
+    try:
+        command(gpu.build_parser().parse_args(argv))
+        raise AssertionError(f"{argv[0]} must refuse the placeholder catalog")
+    except SystemExit as exc:
+        assert "privacy/daytona-catalog.json" in str(exc), (argv, exc)
+
+placeholder_load = gpu.load_catalog
+configured_catalog = placeholder_load()
+configured_catalog["policy"]["gatewayAdminUrl"] = "https://inference.example.test"
+gpu.load_catalog = lambda: configured_catalog
+
 with tempfile.TemporaryDirectory() as media_dir:
     pathlib.Path(media_dir, "models.json").write_text(_json.dumps(models_doc))
     os.environ["MEDIA_GPU_GEN_SERVER_DIR"] = media_dir
@@ -666,6 +688,7 @@ with tempfile.TemporaryDirectory() as media_dir:
     finally:
         gpu.read_secret_value = real_secret
 os.environ.pop("MEDIA_GPU_GEN_SERVER_DIR", None)
+gpu.load_catalog = placeholder_load
 gpu.get_daytona_client, gpu.time.sleep = real_client, real_sleep
 for name, mod in saved_mods.items():
     if mod is None:

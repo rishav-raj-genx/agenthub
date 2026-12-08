@@ -1240,6 +1240,7 @@ def cmd_status(_args: argparse.Namespace) -> None:
 
 def cmd_reconcile(_args: argparse.Namespace) -> None:
     catalog = load_catalog()
+    require_configured_catalog(catalog)
     app = get_daytona_client()
     try:
         all_sandboxes = list(app.v0.list())
@@ -1447,6 +1448,7 @@ def cmd_caddy_media(args: argparse.Namespace) -> None:
 
 def cmd_save_cache(args: argparse.Namespace) -> None:
     catalog = load_catalog()
+    require_configured_catalog(catalog)
     role = args.role
     role_cfg = catalog["roles"][role]
     if role_cfg["engine"] not in ("vllm", "dual"):
@@ -1516,6 +1518,7 @@ PREFILL_POLL_SECONDS = 20
 def cmd_prefill(args: argparse.Namespace) -> None:
     """Fill the media weights volume from Hugging Face on a throwaway CPU box (no GPU, no GPU slot used)."""
     catalog = load_catalog()
+    require_configured_catalog(catalog)
     vol_name, mount_path = role_volume_spec("media", catalog)
     hf_token = read_secret_value(("HF_TOKEN",), "hf.token")
     if len(hf_token) < 8:
