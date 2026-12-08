@@ -1,10 +1,10 @@
 {
-  "name": "ah-doctor",
+  "name": "ah-agent-audit",
   "description": "Audit every coding agent on this machine in one read-only pass: MCP servers, skills, instruction files, secrets written into configs, unpinned packages and drift between agents.",
   "author": {
-    "name": "AgentHub contributors"
+    "name": "Sarosh Hussain"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "homepage": "https://github.com/shmindmaster/agenthub",
   "repository": "https://github.com/shmindmaster/agenthub",
   "keywords": [
@@ -20,10 +20,10 @@
   ],
   "skills": "./skills/",
   "interface": {
-    "displayName": "AH-Doctor",
-    "shortDescription": "Audit what every coding agent on this machine loads.",
+    "displayName": "AgentHub Agent Audit",
+    "shortDescription": "Audit your coding agents",
     "longDescription": "Audit every coding agent on this machine in one read-only pass: MCP servers, skills, instruction files, secrets written into configs, unpinned packages and drift between agents.",
-    "developerName": "AgentHub contributors",
+    "developerName": "Sarosh Hussain",
     "category": "Developer Tools",
     "capabilities": [
       "Read"
@@ -32,9 +32,13 @@
       "Audit my coding agents and show me anything HIGH."
     ],
     "brandColor": "#0F766E",
+    "websiteURL": "https://github.com/shmindmaster/agenthub",
+    "supportURL": "https://github.com/shmindmaster/agenthub/issues",
+    "privacyPolicyURL": "https://github.com/shmindmaster/agenthub/blob/main/docs/privacy.md",
+    "termsOfServiceURL": "https://github.com/shmindmaster/agenthub/blob/main/docs/terms.md",
     "composerIcon": "./assets/icon.svg",
     "logo": "./assets/icon.svg",
     "screenshots": []
   },
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

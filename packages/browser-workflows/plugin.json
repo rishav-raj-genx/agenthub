@@ -4,9 +4,9 @@
   "version": "1.0.7",
   "description": "Run end-to-end browser workflows for personal productivity, portfolio operations, product testing, structured extraction and recorded demonstrations.",
   "author": {
-    "name": "AgentHub contributors"
+    "name": "Sarosh Hussain"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "keywords": [
     "browser",
     "automation",
