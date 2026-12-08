@@ -8,8 +8,10 @@
   "authorities": {
     "productScope": "registry/mobile-scope.json",
     "appiumMcp": "registry/mcps.json#appium-mobile",
-    "vmx": "D:/VMs/macOS-Tahoe-AMD/macos.vmx",
-    "note": "Product eligibility and identity, the Appium MCP package pin, and live VM hardware must be read from these authorities. This registry owns guest runtime expectations but does not copy VM vCPU or RAM values."
+    "mac": "packages/mobile-development/skills/mobile-device-lab/references/mac.md",
+    "computeLanes": "packages/mobile-development/skills/mobile-device-lab/references/compute.md",
+    "vmx": null,
+    "note": "Product eligibility and identity and the Appium MCP package pin come from these authorities. Local VMware (`D:/VMs/...`) and DigitalOcean/forge Mac hosts were removed 2026-12-08; iOS uses ondemand-mac vendors (see authorities.mac). This registry owns guest runtime expectations but does not copy remote VM hardware values."
   },
   "syntheticFixture": {
     "id": "mobile-development-smoke",
@@ -38,30 +40,31 @@
       "version": "12.18.1"
     },
     "xcode": {
-      "maxCompatibleVersion": "26.6",
-      "guestArchitecture": "x86_64",
-      "ceilingReason": "Xcode 27 installs and runs only on Apple silicon; this guest is x86_64",
+      "maxCompatibleVersion": null,
+      "guestArchitecture": "arm64",
+      "ceilingReason": "Default ondemand-mac vendors are Apple silicon; use the Xcode version the live image ships. The old x86_64 VMware/dockurr ceiling no longer applies.",
       "source": "https://developer.apple.com/documentation/xcode-release-notes/xcode-27-release-notes.md",
-      "checkedOn": "2026-10-13",
-      "note": "A ceiling, not an install instruction: the parent owns the guest Xcode install, and setup-appium-guest.sh only reports a difference. Xcode 27 also requires macOS 26.6+, but meeting that floor does not make it installable on this architecture. Re-check the source before acting on this."
+      "checkedOn": "2026-12-08",
+      "note": "Check the vendor image before relying on a specific Xcode. Updated 2026-12-08 when DigitalOcean/forge Mac was retired."
     }
   },
   "daytonaLane": {
     "recordedOn": "2026-11-24",
-    "supersedes": "The DigitalOcean build droplet's remote Android worker and Android build lane, retired by owner direction 2026-11-24. Its macOS VM stays the iOS lane for now (owner direction later the same day).",
+    "updatedOn": "2026-12-08",
+    "supersedes": "DigitalOcean/forge and local VMware/WSL/Docker retired. Policy 2026-12-08: E2B for everything possible; else Daytona vs AWS by lower cost; Mac via ondemand-mac (short) or cheaper of Daytona Mac vs AWS Mac (owner OK for 24h). Cloudflare = DNS only.",
     "linux": {
-      "route": "node scripts/daytona-run.mjs --owner <project> -- <command>",
-      "platform": "Daytona v2 (api.daytona.com, @daytona/sdk 2.x). DAYTONA_API_KEY also works on the older platform (app.daytona.io) for non-Mac work.",
-      "androidBuild": "Android Gradle and APK builds are expected to work on a v2 Linux box and have not been run.",
-      "androidEmulator": "No lane. Daytona has no /dev/kvm (v1 answered: KVM sandboxes are not enabled for this organization; v2 has no /dev/kvm, Enterprise plan only). Emulator and Maestro runs use the Windows emulator or a USB device."
+      "route": "E2B first (agenthub-private/scripts/e2b-run.ps1). If E2B cannot: Daytona or AWS — pick the cheaper job. Cloudflare is DNS, not compute.",
+      "platform": "E2B primary; Daytona v2 or AWS as cost-based overflow.",
+      "androidBuild": "E2B Android SDK templates first.",
+      "androidEmulator": "E2B android-16 first. No WSL/Docker on this PC."
     },
     "macos": {
-      "current": "packages/mobile-development/skills/mobile-device-lab/references/forge-mac.md (the droplet's on-demand macOS VM)",
-      "route": "packages/mobile-development/skills/mobile-device-lab/references/daytona-mac.md (paid alternative, owner approval of the price each time)",
-      "platform": "Daytona v2 only, region us-east-bos-1, image base-macos (documented: macOS 26.6.2, Xcode 26.6, iPhone simulator, Homebrew, Python).",
-      "purchase": "Paid 24-hour reservations. One organization holds all Daytona work (owner direction 2026-11-24). Every reservation needs owner approval of its price, and the owner decides renewal. Auto-reserve is on for the organization, so always name the reservation; scripts/daytona_mac.py manages the standing boxes.",
+      "current": "packages/mobile-development/skills/mobile-device-lab/references/mac.md",
+      "route": "packages/mobile-development/skills/mobile-device-lab/references/mac-daytona.md (compare vs AWS EC2 Mac on price; owner approval for 24h hosts)",
+      "platform": "ondemand-mac vendors for short jobs; Daytona vs AWS Mac by cost for longer.",
+      "purchase": "Never auto-reserve. Owner approves 24h Mac spend. scripts/daytona_mac.py for Daytona boxes only.",
       "verified": true,
-      "note": "2026-11-24: two Expo apps built unsigned (Release, Simulator), installed and launched on base-macos (Xcode 26.6). No signed install or USB device has been proven on it."
+      "note": "2026-11-24 Daytona run is historical. forge/DO Mac retired 2026-12-08."
     }
   },
   "agentSurface": {
@@ -84,7 +87,7 @@
         "id": "development.metro",
         "name": "Run the fast Metro reload loop",
         "command": "mobile.ps1 metro <productId> -ProjectPath <path>",
-        "providerIds": ["windows-mobile-toolchain", "macos-guest-vm"],
+        "providerIds": ["windows-mobile-toolchain", "ondemand-mac"],
         "serviceIds": ["metro", "adb", "ssh"]
       },
       {
@@ -98,7 +101,7 @@
         "id": "build.ios-simulator",
         "name": "Build an iOS Simulator app locally",
         "command": "mobile.ps1 catalog build.ios-simulator",
-        "providerIds": ["macos-guest-vm", "ios-simulator"],
+        "providerIds": ["ondemand-mac", "ios-simulator"],
         "serviceIds": ["ssh"],
         "fileRefs": ["packages/mobile-development/skills/mobile-device-lab/scripts/guest/build-expo-simulator.sh"]
       },
@@ -111,9 +114,9 @@
       },
       {
         "id": "device.ios-simulator",
-        "name": "Use the Xcode Simulator in the VMware macOS guest",
+        "name": "Use the Xcode Simulator on ondemand-mac (on-demand on-demand Mac sandbox)",
         "command": "mobile.ps1 start ios",
-        "providerIds": ["vmware-workstation", "macos-guest-vm", "ios-simulator"],
+        "providerIds": ["ondemand-mac-provider", "ondemand-mac", "ios-simulator"],
         "serviceIds": ["ssh", "guest-appium"]
       },
       {
@@ -156,7 +159,7 @@
         "id": "guest.sync",
         "name": "Synchronize an explicit repository tree to the macOS guest",
         "command": "mobile.ps1 sync <productId> -RepoPath <path> -GuestPath <path>",
-        "providerIds": ["macos-guest-vm"],
+        "providerIds": ["ondemand-mac"],
         "serviceIds": ["ssh"],
         "fileRefs": ["packages/mobile-development/skills/mobile-device-lab/scripts/Sync-RepoToGuest.ps1"]
       },
@@ -164,7 +167,7 @@
         "id": "health.check",
         "name": "Check provisioned files or current runtime readiness without starting resources",
         "command": "mobile.ps1 check <files|runtime> [android|ios|both]",
-        "providerIds": ["windows-mobile-toolchain", "vmware-workstation", "macos-guest-vm", "android-avd", "ios-simulator"],
+        "providerIds": ["windows-mobile-toolchain", "ondemand-mac-provider", "ondemand-mac", "android-avd", "ios-simulator"],
         "serviceIds": ["adb", "ssh", "guest-appium", "appium-mcp"]
       }
     ],
@@ -236,34 +239,44 @@
       "readiness": "The Android emulator's acceleration check reports WHPX usable; this is not a separate mobile lane."
     },
     {
+      "id": "ondemand-mac-provider",
+      "kind": "remote-hypervisor",
+      "platform": "multi-vendor",
+      "status": "active",
+      "authorityRef": "authorities.mac",
+      "note": "Vendor-neutral on-demand Mac providers (offstage, Revyl, Namespace, Limrun, etc.). Not DigitalOcean/forge. Spin via the vendor API/CLI; destroy when done."
+    },
+    {
+      "id": "ondemand-mac",
+      "kind": "virtual-machine",
+      "providerId": "ondemand-mac-provider",
+      "authorityRef": "authorities.mac",
+      "sshHostAlias": null,
+      "network": "vendor session (SSH/API as documented by the provider)",
+      "note": "Ephemeral Apple-silicon Mac sandbox. Destroy in the same turn after artifacts. Local macvm / D:/VMs / forge-mac retired 2026-12-08."
+    },
+    {
       "id": "vmware-workstation",
       "kind": "hypervisor",
       "platform": "windows",
+      "status": "retired",
+      "retiredOn": "2026-12-08",
+      "note": "Uninstalled. Invoke-MobileLabVmrunStart refuses unless AGENTHUB_ALLOW_LOCAL_VM=1. Do not recreate. hostServices retained only for ALLOW_LOCAL_VM diagnosis.",
       "discovery": {
-        "vmrunPaths": [
-          "C:/Program Files/VMware/VMware Workstation/vmrun.exe",
-          "C:/Program Files (x86)/VMware/VMware Workstation/vmrun.exe"
-        ],
         "hostServices": [
-          { "name": "VMAuthdService", "displayName": "VMware Authorization Service", "role": "Authorizes and launches virtual machines; vmrun start depends on it." },
-          { "name": "VMnetDHCP", "displayName": "VMware DHCP Service", "role": "Leases the guest's VMnet8 address and writes the lease file the guest-address resolver reads." },
-          { "name": "VMware NAT Service", "displayName": "VMware NAT Service", "role": "Provides VMnet8 NAT so the guest can reach the network." }
-        ],
-        "hostServicesEvidence": "Reproduced 2026-10-13: all three Stopped with Manual start type and no vmware-vmx process; vmrun start answered 'Unknown error' (exit -1). After the three were started, vmrun start succeeded and the guest answered SSH. Which single service was causal was not isolated."
+          { "name": "VMAuthdService", "displayName": "VMware Authorization Service", "role": "auth" },
+          { "name": "VMnetDHCP", "displayName": "VMware DHCP Service", "role": "dhcp" },
+          { "name": "VMware NAT Service", "displayName": "VMware NAT Service", "role": "nat" }
+        ]
       }
     },
     {
       "id": "macos-guest-vm",
       "kind": "virtual-machine",
-      "providerId": "vmware-workstation",
-      "vmxAuthorityRef": "authorities.vmx",
-      "hardwareDiscovery": {
-        "source": "vmx-live",
-        "fields": ["numvcpus", "memsize"],
-        "recordValuesHere": false
-      },
-      "network": "VMnet8 NAT",
-      "sshHostAlias": "macvm"
+      "status": "retired",
+      "retiredOn": "2026-12-08",
+      "replacedBy": "ondemand-mac",
+      "note": "Former local VMware guest at D:/VMs/macOS-Tahoe-AMD/macos.vmx. Image deleted; use ondemand-mac."
     },
     {
       "id": "android-avd",
@@ -277,7 +290,7 @@
       "kind": "virtual-device",
       "platform": "ios",
       "expectationRef": "expectations.ios",
-      "providerId": "macos-guest-vm"
+      "providerId": "ondemand-mac"
     }
   ],
   "services": [
@@ -296,14 +309,14 @@
     {
       "id": "ssh",
       "activationMode": "command-on-demand",
-      "invocation": "ssh -o HostKeyAlias=macvm macvm",
-      "readiness": "TCP port 22 is reachable at a dynamically resolved guest address."
+      "invocation": "ssh (vendor session; see packages/mobile-development/skills/mobile-device-lab/references/mac.md)",
+      "readiness": "The active ondemand-mac vendor session answers SSH or its documented API after spin-up."
     },
     {
       "id": "guest-appium",
       "activationMode": "guest-launchd-after-vm-start",
       "invocation": "packages/mobile-development/skills/mobile-device-lab/scripts/guest/start-appium-guest.sh",
-      "readiness": "expectations.guestAppium.statusPath returns value.ready=true on the private VMnet8 address."
+      "readiness": "expectations.guestAppium.statusPath returns value.ready=true on the active ondemand-mac session after it is up."
     },
     {
       "id": "appium-mcp",

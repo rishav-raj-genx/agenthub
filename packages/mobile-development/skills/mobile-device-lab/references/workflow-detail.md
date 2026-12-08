@@ -1,9 +1,9 @@
-# Workflow detail
+﻿# Workflow detail
 
 
 ## 5. Build, reload and troubleshoot
 
-Reload JavaScript with Metro instead of rebuilding; rebuild only for native changes. Read `references/inner-loop.md` for the app under test. If a guest looks down, check SSH before `vmrun`. Read `references/lab-operations.md` for repair steps.
+Reload JavaScript with Metro instead of rebuilding; rebuild only for native changes. Read `references/inner-loop.md` for the app under test. If a guest looks down, check `ondemand-mac vendor CLI status` / `ondemand-mac (vendor SSH/session)` before anything else (local `vmrun` is retired). Read `references/lab-operations.md` and `references/mac.md` for repair steps.
 
 ## 4. Drive
 

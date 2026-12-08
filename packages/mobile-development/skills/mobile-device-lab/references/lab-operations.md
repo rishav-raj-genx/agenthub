@@ -1,20 +1,22 @@
-# Lab operations
+﻿# Lab operations
 
 Read when the guest, Appium setup, WDA, signing certificates or Maestro on Android misbehave, or when building Android on this host.
 
-## Guest reachability
+**2026-12-08:** Local VMware / `D:\VMs` / WSL / Docker are removed. The iOS guest is **ondemand-mac** (`ondemand-mac vendor CLI run …`, `ondemand-mac (vendor SSH/session)`). See `mac.md` and `compute.md`. Sections below that mention `vmrun`, VMnet, or `macvm` are **historical** for the retired local guest and for scripts that still refuse `Invoke-MobileLabVmrunStart`; do not follow them to recreate VMware.
 
-`vmrun list` and `vmrun getGuestIPAddress` can fail while the guest is healthy (degraded VMX channel). `MobileLabGuest.psm1` proposes an address from the cache, `C:/ProgramData/VMware/vmnetdhcp.leases`, `ssh_config`, then `vmrun`, and accepts only one that SSH reaches. `Start-MobileLab.ps1` calls `vmrun start` only when SSH, `vmrun list` and the `vmware-vmx` process all say the guest is down. By hand:
+## Guest reachability (ondemand-mac)
 
 ```powershell
-Import-Module .\scripts\MobileLabGuest.psm1
-Resolve-MobileLabGuestAddress -SkipVmrun
-Get-MobileLabLeaseAddresses
+ondemand-mac vendor CLI status
+ondemand-mac (vendor SSH/session) 'uptime'
+ondemand-mac vendor CLI run 'xcodebuild -version'
 ```
 
-## VMware host services
+The guest auto-stops 15 minutes after the last lease. Keep long builds in the foreground of `mac run` so the lease stays open.
 
-`registry/mobile-development.json` (`vmware-workstation.discovery.hostServices`) lists the services. `start ios` checks them only when the guest is down and, if one is stopped, names it with the elevated commands before calling vmrun. `check runtime ios` and `Test-MobileLab.ps1` only report them. `-RepairVmwareServices` touches only registered, installed, not-running services, sets Manual to Automatic, starts them, refuses Disabled services, and fails without elevation.
+## Retired: local VMware reachability
+
+Local `vmrun` / VMnet DHCP path is retired. `MobileLabGuest.psm1` still contains address-resolution helpers for the old guest; `Invoke-MobileLabVmrunStart` refuses unless `AGENTHUB_ALLOW_LOCAL_VM=1`.
 
 ## Guest setup and WDA
 
@@ -28,7 +30,7 @@ Get-MobileLabLeaseAddresses
 
 ## macOS VM settings
 
-Keep `cpuid.coresPerSocket = "1"` with `numvcpus = "4"`; any other value stops the guest booting with no error. A guest whose `vmware-vmx` working set stays near 15 MB is not executing. Keep `vhv.enable = "FALSE"` (the starter repairs it). Change `numvcpus` alone when tuning. The guest is x86_64, so Xcode stops at 26.x (`registry/mobile-development.json` `expectations.xcode`).
+**ondemand-mac** resources and boot flags are owned by the chosen Mac vendor (`mac.md`). Do not edit a local VMX — there is none. Xcode ceilings in `registry/mobile-development.json` `expectations.xcode` apply to the vendor image in use; Apple-silicon Daytona/AWS Macs are separate.
 
 ## Android build on Windows
 
@@ -60,12 +62,12 @@ Zero valid identities does not distinguish "no certificate" from "unvalidatable 
 Run it from the guest over an SSH reverse tunnel, so one Maestro install covers both platforms and adb keeps its loopback bind:
 
 ```bash
-ssh macvm 'adb kill-server'
-ssh -f -N -R 5037:127.0.0.1:5037 macvm
+ondemand-mac (vendor SSH/session) 'adb kill-server'
+ssh -f -N -R 5037:127.0.0.1:5037 ondemand-mac
 maestro --device emulator-5554 test flow.yaml
 ```
 
-Always pass `--device`; bare `maestro test` silently picks the guest's iOS simulator. `ADB_SERVER_SOCKET` configures adb but not Maestro. WSL cannot reach the Windows adb in its default configuration.
+Always pass `--device`; bare `maestro test` silently picks the guest's iOS simulator. `ADB_SERVER_SOCKET` configures adb but not Maestro. This PC has no WSL; prefer E2B android-16 when a cloud Android lane is enough.
 
 ## Fixed choices
 

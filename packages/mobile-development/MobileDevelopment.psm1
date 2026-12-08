@@ -169,7 +169,33 @@ function Get-MobileVmwareServiceState {
     [CmdletBinding()]
     param([object[]]$Services)
 
-    $declared = @((Get-MobileDevelopmentResource -Id 'vmware-workstation').discovery.hostServices)
+    $vmware = Get-MobileDevelopmentResource -Id 'vmware-workstation'
+    $declared = @($vmware.discovery.hostServices | Where-Object { $_ -and [string]$_.name })
+    # Local VMware retired 2026-12-08. Synthetic -Services (tests / ALLOW_LOCAL_VM) still evaluate.
+    if (-not $PSBoundParameters.ContainsKey('Services') -and ([string]$vmware.status -eq 'retired' -or $declared.Count -eq 0)) {
+        return [pscustomobject]@{
+            ready = $false
+            services = @()
+            notRunning = @()
+            missing = @()
+            disabled = @()
+            summary = 'vmware-workstation=retired'
+            remediation = 'VMware Workstation is retired; use ondemand-mac (references/mac.md).'
+            status = 'retired'
+        }
+    }
+    if ($declared.Count -eq 0) {
+        return [pscustomobject]@{
+            ready = $false
+            services = @()
+            notRunning = @()
+            missing = @()
+            disabled = @()
+            summary = 'vmware-workstation=no-hostServices'
+            remediation = 'VMware Workstation is retired; use ondemand-mac (references/mac.md).'
+            status = [string]$vmware.status
+        }
+    }
     $rows = foreach ($spec in $declared) {
         $name = [string]$spec.name
         # @() around the whole if: an if-expression unrolls a one-element
@@ -330,19 +356,25 @@ function Get-MobileRuntimeProcessMatch {
 
     if ($Platform -in @('ios', 'both')) {
         $vmxFacts = Get-MobileVmxFacts
-        $canonicalVmx = ([IO.Path]::GetFullPath([string]$vmxFacts.path)).Replace('/', '\')
-        $escapedVmx = [regex]::Escape($canonicalVmx)
-        $vmxTokenPattern = '(?i)(?:^|\s)(?:"' + $escapedVmx + '"|' + $escapedVmx + ')(?=\s|$)'
-        $vm = @($Processes | Where-Object {
-            if ([string]$_.Name -ine 'vmware-vmx.exe' -or -not [string]$_.CommandLine) { return $false }
-            ([string]$_.CommandLine).Replace('/', '\') -match $vmxTokenPattern
-        })
+        # Local VMware is retired (authorities.vmx null). Never call GetFullPath on
+        # an empty path; iOS readiness is not a local vmware-vmx process anymore.
+        $vmxPath = [string]$vmxFacts.path
+        $canonicalVmx = if ($vmxPath) { ([IO.Path]::GetFullPath($vmxPath)).Replace('/', '\') } else { '' }
+        $vm = @()
+        if ($canonicalVmx) {
+            $escapedVmx = [regex]::Escape($canonicalVmx)
+            $vmxTokenPattern = '(?i)(?:^|\s)(?:"' + $escapedVmx + '"|' + $escapedVmx + ')(?=\s|$)'
+            $vm = @($Processes | Where-Object {
+                if ([string]$_.Name -ine 'vmware-vmx.exe' -or -not [string]$_.CommandLine) { return $false }
+                ([string]$_.CommandLine).Replace('/', '\') -match $vmxTokenPattern
+            })
+        }
         # Reported, not gated: a running guest no longer needs vmrun, but a
         # stopped one cannot start while these are down, so the operator sees
         # the cause next to "no VM process" instead of discovering it later.
         $serviceState = if ($PSBoundParameters.ContainsKey('VmwareServices')) { Get-MobileVmwareServiceState -Services $VmwareServices } else { Get-MobileVmwareServiceState }
         $result.ios = [ordered]@{
-            ready = ($vm.Count -gt 0)
+            ready = ($canonicalVmx -and $vm.Count -gt 0)
             vmProcesses = @($vm | ForEach-Object ProcessId)
             canonicalVmxPath = $canonicalVmx
             vmx = $vmxFacts

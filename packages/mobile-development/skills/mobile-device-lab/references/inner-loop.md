@@ -1,4 +1,4 @@
-# Inner loop
+﻿# Inner loop
 
 Read when choosing between reload and rebuild, speeding a native build, picking a test tool, or testing a web app on a device.
 
@@ -55,7 +55,7 @@ The app must sit where its server runs: Android `.apk` on Windows, iOS simulator
 For JavaScript changes, never rebuild. Build the Debug shell once, run Metro on the host, then reload:
 
 ```powershell
-ssh macvm 'bash ~/mobile-lab/build-expo-simulator.sh ~/Repos/shmindmaster/<product> "" booted --dev'
+ondemand-mac (vendor SSH/session) 'bash ~/mobile-lab/build-expo-simulator.sh ~/Repos/shmindmaster/<product> "" booted --dev'
 pwsh -NoProfile -File $mobile metro <productId> -ProjectPath <repo>\apps\mobile -Attach
 ```
 

@@ -1,4 +1,4 @@
-# Physical iPhone from Windows
+﻿# Physical iPhone from Windows
 
 Read when driving the iPhone attached over USB: tap, type, swipe, read the screen, and before saying a phone task cannot be done: the route below taps and reads any app. Needs no Mac and no Appium. Admin is needed only to start the Apple Mobile Device Service, which is Manual and often stopped (`Start-Service 'Apple Mobile Device Service'` in an elevated shell); nothing else is elevated. Tool: `pymobiledevice3` (uv tool, `%USERPROFILE%/.local/bin/pymobiledevice3.exe`). On iOS 17+ developer commands open their own userspace tunnel; `remote tunneld` is not needed.
 
@@ -160,4 +160,4 @@ None of these bypasses Face ID or an app's own lock, reaches another app's priva
 
 ## Rebuilding the runner
 
-A signed runner exists in the macOS VM (SSH alias `macvm`) and as `%LOCALAPPDATA%/AgentHub/mobile-device-lab/wda/WebDriverAgentRunner-Runner.app.zip`. Its development identity and provisioning profiles for this phone live in the VM keychain `CodexWDA.keychain-db`; never print its password file. Rebuild with `~/Library/Application Support/CodexWDA/ios-wda.sh`, setting `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. Start the VM only for a rebuild (`vmrun -T ws start <vmx> nogui`) and stop it afterwards. Install the rebuilt runner with `apps install`.
+A signed runner exists on **ondemand-mac** (SSH alias `ondemand-mac`; local `macvm`/VMware retired 2026-12-08) and as `%LOCALAPPDATA%/AgentHub/mobile-device-lab/wda/WebDriverAgentRunner-Runner.app.zip`. Its development identity and provisioning profiles for this phone live in the guest keychain `CodexWDA.keychain-db`; never print its password file. Rebuild with `~/Library/Application Support/CodexWDA/ios-wda.sh`, setting `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. Bring the guest up only for a rebuild (`ondemand-mac vendor CLI run '…'` / `ondemand-mac (vendor SSH/session)`) and let idle-stop reclaim it afterwards. Install the rebuilt runner with `apps install`.

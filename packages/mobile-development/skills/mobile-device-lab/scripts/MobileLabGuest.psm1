@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Shared guest-address resolution for the mobile device lab.
 
@@ -331,12 +331,12 @@ function Invoke-MobileLabVmrunStart {
     )
 
     # Owner direction 2026-11-11: the local VMware macOS VM is retired. Since
-    # 2026-11-24 iOS work runs in the droplet's macOS VM (references/forge-mac.md). Starting the VM
-    # is refused unless AGENTHUB_ALLOW_LOCAL_VM=1 names a deliberate exception.
+    # 2026-12-08 iOS work uses ondemand-mac (references/mac.md). Local VMware stays refused
+    # unless AGENTHUB_ALLOW_LOCAL_VM=1 names a deliberate exception.
     if ($env:AGENTHUB_ALLOW_LOCAL_VM -ne '1') {
         return [pscustomobject]@{
             ExitCode = 3
-            Output   = @('Refused: the local VMware VM is retired; iOS work uses the macOS VM on the droplet (references/forge-mac.md). Set AGENTHUB_ALLOW_LOCAL_VM=1 for a deliberate exception.')
+            Output   = @('Refused: the local VMware VM is retired; iOS work uses ondemand-mac (references/mac.md). Set AGENTHUB_ALLOW_LOCAL_VM=1 for a deliberate exception.')
         }
     }
     $previousEap = $ErrorActionPreference

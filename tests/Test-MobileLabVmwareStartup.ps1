@@ -44,10 +44,16 @@ Import-Module (Join-Path $scriptsRoot 'MobileLabGuest.psm1') -Force
 $required = @('VMAuthdService', 'VMnetDHCP', 'VMware NAT Service')
 $vmwareResource = Get-MobileDevelopmentResource -Id 'vmware-workstation'
 $declared = @($vmwareResource.discovery.hostServices | ForEach-Object { [string]$_.name })
-Report 'registry declares the three VMware host services the guest depends on' (
+Report 'registry marks VMware retired but keeps the three host services for ALLOW_LOCAL_VM diagnosis' (
+    [string]$vmwareResource.status -eq 'retired' -and
     (@($declared) -join '|') -ceq ($required -join '|') -and
     @($vmwareResource.discovery.hostServices | Where-Object { -not $_.role }).Count -eq 0
-) "declared=$($declared -join ',')"
+) "status=$($vmwareResource.status) declared=$($declared -join ',')"
+$retiredLive = Invoke-Capture { Get-MobileVmwareServiceState }
+Report 'live VMware service reader reports retired and points at ondemand-mac' (
+    -not $retiredLive.Error -and $retiredLive.Value.status -eq 'retired' -and -not $retiredLive.Value.ready -and
+    $retiredLive.Value.remediation -match 'ondemand-mac' -and $retiredLive.Value.remediation -match 'mac\.md'
+) "error=$($retiredLive.Error) state=$($retiredLive.Value | ConvertTo-Json -Depth 5 -Compress)"
 
 $allStopped = @($required | ForEach-Object { New-Svc $_ 'Stopped' 'Manual' })
 $allRunning = @($required | ForEach-Object { New-Svc $_ 'Running' 'Automatic' })
