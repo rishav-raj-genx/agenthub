@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     Central synchronization engine for the AgentHub registry. Self-derives its
@@ -110,8 +110,6 @@ function Resolve-RegistryOwnedPath([string]$Path) {
     return [System.IO.Path]::GetFullPath((Join-Path $RegistryRoot $Path))
 }
 
-New-Item -ItemType Directory -Path $StateDir -Force | Out-Null
-
 # ---------------------------------------------------------------------------
 # Load registry
 # ---------------------------------------------------------------------------
@@ -175,6 +173,12 @@ if (-not $agentsReg) { throw "Missing $AgentsFile" }
 if (-not $mcpsReg)   { throw "Missing $McpsFile" }
 if (-not $capReg)    { throw "Missing $CapabilitiesFile" }
 
+Assert-AgentHubSchemaVersion -Document $agentsReg -DocumentName $AgentsFile -SupportedVersions @(1, 2) -AllowMissing
+Assert-AgentHubSchemaVersion -Document $mcpsReg -DocumentName $McpsFile -SupportedVersions @(1, 2, 3, 4, 5, 6) -AllowMissing
+Assert-AgentHubSchemaVersion -Document $capReg -DocumentName $CapabilitiesFile -SupportedVersions @(1, 2) -AllowMissing
+if ($connectorReg) { Assert-AgentHubSchemaVersion -Document $connectorReg -DocumentName $ConnectorsFile -SupportedVersions @(1) -AllowMissing }
+if ($gatewayReg) { Assert-AgentHubSchemaVersion -Document $gatewayReg -DocumentName $GatewaysFile -SupportedVersions @(1) -AllowMissing }
+
 # Retired providers cannot be restored under a different ID or npm version.
 # Check before any host writes, including apply without -Validate.
 $retiredMcpKeys = @($mcpsReg.retiredMcpIds | Where-Object { $_ })
@@ -209,11 +213,13 @@ if ($capabilityCount -eq 0) {
     throw "Registry root '$RegistryRoot' resolved to zero capabilities in $CapabilitiesFile. Refusing to report success against what looks like an empty or wrong registry tree; pass -RegistryRoot explicitly if this is intentional."
 }
 $overlayRoot = Get-AgentHubOverlayRoot -RepositoryRoot $RegistryRoot -ReportPrimaryCheckout:(-not $QuietOverlayResolution)
+if ($overlayRoot) { $null = Get-AgentHubOverlayManifest -OverlayRoot $overlayRoot }
 $capReg.capabilities = @(Get-AgentHubEffectiveCapabilities -CapabilitiesDocument $capReg -OverlayRoot $overlayRoot)
 $capReg.capabilities = @($capReg.capabilities | Where-Object { $_.id -notin @($capReg.fleetSuppressedCapabilities) })
 if (@($capReg.capabilities).Count -eq 0) {
     throw "Registry root '$RegistryRoot' resolved to zero effective capabilities after overlay filtering. Refusing to report success against an empty work set."
 }
+New-Item -ItemType Directory -Path $StateDir -Force | Out-Null
 
 $script:mcpMigrationAliases = @{
     'github-shmindmaster' = 'github'
@@ -1132,9 +1138,10 @@ function Get-HostMcpEntries {
 # Host adapters
 # ---------------------------------------------------------------------------
 $driftReport = @{
-    generatedAt = (Get-Date -Format "o")
-    auditMode   = $Audit.IsPresent
-    hosts       = @()
+    generatedAt  = (Get-Date -Format "o")
+    auditMode    = $Audit.IsPresent
+    hosts        = @()
+    hookWarnings = @()
 }
 
 function Sync-HostMcp-Claude {
@@ -1199,11 +1206,13 @@ function Sync-HostMcp-Claude {
         Get-StableJsonString @{ mcpServers = @{} }
     }
     $changed = $stableExistingJson -ne $stableNewJson
-    if ($WhatIf) { return @{ status=(Resolve-McpAuditStatus $changed); path=$path } }
+    if ($WhatIf) { return @{ status=(Resolve-McpAuditStatus $changed); path=$path; section='mcpServers' } }
 
-    Write-Utf8NoBom -Path $path -Content $stableNewJson
+    if ($changed -or -not (Test-Path -LiteralPath $path)) {
+        Write-Utf8NoBom -Path $path -Content $stableNewJson
+    }
     $script:state.managedFiles[$path] = @{ capability='mcp-registry'; hash=(Get-FileHash256 $path) }
-    return @{ status=(Resolve-McpWriteStatus $changed); path=$path }
+    return @{ status=(Resolve-McpWriteStatus $changed); path=$path; section='mcpServers' }
 }
 
 function Get-CodexMcpSectionPattern {
@@ -1459,6 +1468,7 @@ function Sync-HostMcp-Codex {
     if (-not (Test-Path -LiteralPath $path)) { return @{ status='config-missing' } }
 
     $toml = Get-Content -LiteralPath $path -Raw -Encoding UTF8
+    if ($null -eq $toml) { $toml = '' }
     # Codex writes config.toml with LF line endings and rewrites the whole file on
     # its own saves. Emitting managed sections with [Environment]::NewLine (CRLF on
     # Windows) produced a mixed-ending file that Codex normalised back to LF, so
@@ -1566,11 +1576,13 @@ function Sync-HostMcp-Codex {
         -ConnectorRegistry $connectorReg
 
     $changed = $toml -ne $newToml
-    if ($WhatIf) { return @{ status=(Resolve-McpAuditStatus $changed); path=$path } }
+    if ($WhatIf) { return @{ status=(Resolve-McpAuditStatus $changed); path=$path; section='[mcp_servers.*]' } }
 
-    [System.IO.File]::WriteAllText($path, $newToml, [System.Text.UTF8Encoding]::new($false))
+    if ($changed) {
+        [System.IO.File]::WriteAllText($path, $newToml, [System.Text.UTF8Encoding]::new($false))
+    }
     $script:state.managedFiles[$path] = @{ capability='mcp-registry'; hash=(Get-FileHash256 $path) }
-    return @{ status=(Resolve-McpWriteStatus $changed); path=$path }
+    return @{ status=(Resolve-McpWriteStatus $changed); path=$path; section='[mcp_servers.*]' }
 }
 
 function Sync-HostMcp-Grok {
@@ -1586,6 +1598,7 @@ function Sync-HostMcp-Grok {
     # but environment interpolation is ${NAME}, not ${env:NAME}.
     $path = $Agent.nativePaths.config
     $existing = if (Test-Path -LiteralPath $path) { Get-Content -LiteralPath $path -Raw -Encoding UTF8 } else { '' }
+    if ($null -eq $existing) { $existing = '' }
     $original = $existing
     $blocks = [System.Collections.Generic.List[string]]::new()
 
@@ -1693,10 +1706,12 @@ function Sync-HostMcp-Grok {
     }
     $updated += "`n"
     $changed = $original.TrimEnd() -ne $updated.TrimEnd()
-    if ($WhatIf) { return @{ status = (Resolve-McpAuditStatus $changed); path = $path } }
-    Write-Utf8NoBom -Path $path -Content $updated
+    if ($WhatIf) { return @{ status = (Resolve-McpAuditStatus $changed); path = $path; section = '[mcp_servers.*]' } }
+    if ($changed -or -not (Test-Path -LiteralPath $path)) {
+        Write-Utf8NoBom -Path $path -Content $updated
+    }
     $script:state.managedFiles[$path] = @{ capability='mcp-registry'; hash=(Get-FileHash256 $path) }
-    return @{ status=(Resolve-McpWriteStatus $changed); path=$path }
+    return @{ status=(Resolve-McpWriteStatus $changed); path=$path; section='[mcp_servers.*]' }
 }
 
 
@@ -1740,13 +1755,15 @@ function Sync-HostMcp-JsonFile {
         Get-StableJsonString @{}
     }
     $changed = $stableExistingJson -ne $stableNewJson
-    if ($WhatIf) { return @{ status=(Resolve-McpAuditStatus $changed); path=$Path } }
+    if ($WhatIf) { return @{ status=(Resolve-McpAuditStatus $changed); path=$Path; section=$JsonProperty } }
 
-    $destDir = Split-Path $Path -Parent
-    if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
-    Write-Utf8NoBom -Path $Path -Content $stableNewJson
+    if ($changed -or -not (Test-Path -LiteralPath $Path)) {
+        $destDir = Split-Path $Path -Parent
+        if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
+        Write-Utf8NoBom -Path $Path -Content $stableNewJson
+    }
     $script:state.managedFiles[$Path] = @{ capability='mcp-registry'; hash=(Get-FileHash256 $Path) }
-    return @{ status=(Resolve-McpWriteStatus $changed); path=$Path }
+    return @{ status=(Resolve-McpWriteStatus $changed); path=$Path; section=$JsonProperty }
 }
 
 function Convert-McpEnvironmentReference {
@@ -1895,13 +1912,15 @@ function Sync-HostMcp-ConvertedJsonFile {
         Get-StableJsonString @{}
     }
     $changed = $stableExistingJson -ne $stableNewJson
-    if ($WhatIf) { return @{ status = (Resolve-McpAuditStatus $changed); path = $Path } }
+    if ($WhatIf) { return @{ status = (Resolve-McpAuditStatus $changed); path = $Path; section = $JsonProperty } }
 
-    $destDir = Split-Path $Path -Parent
-    if (-not (Test-Path -LiteralPath $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
-    Write-Utf8NoBom -Path $Path -Content $stableNewJson
+    if ($changed -or -not (Test-Path -LiteralPath $Path)) {
+        $destDir = Split-Path $Path -Parent
+        if (-not (Test-Path -LiteralPath $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
+        Write-Utf8NoBom -Path $Path -Content $stableNewJson
+    }
     $script:state.managedFiles[$Path] = @{ capability='mcp-registry'; hash=(Get-FileHash256 $Path) }
-    return @{ status=(Resolve-McpWriteStatus $changed); path=$Path }
+    return @{ status=(Resolve-McpWriteStatus $changed); path=$Path; section=$JsonProperty }
 }
 
 function ConvertTo-AntigravityMcpEntry {
@@ -2113,18 +2132,18 @@ function Sync-HostMcp-Cline {
     $root.mcpServers = $servers
     $stableNewJson = Get-StableJsonString $root
     $changed = $stableExistingJson -ne $stableNewJson
-    if ($WhatIf) { return @{ status = (Resolve-McpAuditStatus $changed); path = $path } }
+    if ($WhatIf) { return @{ status = (Resolve-McpAuditStatus $changed); path = $path; section = 'mcpServers' } }
 
     if ($AddMissingRemotesOnly -and
         ((-not (Test-Path -LiteralPath $path -PathType Leaf)) -or
          ($original -cne (Get-Content -LiteralPath $path -Raw -Encoding UTF8)))) {
-        return @{ status='conflict'; path=$path; note='Cline extension settings changed during sync' }
+        return @{ status='conflict'; path=$path; section='mcpServers'; note='Cline extension settings changed during sync' }
     }
     $destDir = Split-Path $path -Parent
     if (-not (Test-Path -LiteralPath $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
     if ($changed) { Write-Utf8NoBom -Path $path -Content $stableNewJson }
     $script:state.managedFiles[$path] = @{ capability='mcp-registry'; hash=(Get-FileHash256 $path) }
-    return @{ status=(Resolve-McpWriteStatus $changed); path=$path }
+    return @{ status=(Resolve-McpWriteStatus $changed); path=$path; section='mcpServers' }
 }
 
 # OpenCode expands {env:NAME}, not the shared ${env:NAME} notation, and it does
@@ -2293,11 +2312,13 @@ function Sync-HostMcp-OpenCode {
     $stableNewJson = Get-StableJsonString $root
     $stableExistingJson = Get-StableJsonString (Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json)
     $changed = $stableExistingJson -ne $stableNewJson
-    if ($WhatIf) { return @{ status=(Resolve-McpAuditStatus $changed); path=$path } }
+    if ($WhatIf) { return @{ status=(Resolve-McpAuditStatus $changed); path=$path; section='mcp' } }
 
-    Write-Utf8NoBom -Path $path -Content $stableNewJson
+    if ($changed -or -not (Test-Path -LiteralPath $path)) {
+        Write-Utf8NoBom -Path $path -Content $stableNewJson
+    }
     $script:state.managedFiles[$path] = @{ capability='mcp-registry'; hash=(Get-FileHash256 $path) }
-    return @{ status=(Resolve-McpWriteStatus $changed); path=$path }
+    return @{ status=(Resolve-McpWriteStatus $changed); path=$path; section='mcp' }
 }
 
 # ---------------------------------------------------------------------------
@@ -2437,12 +2458,14 @@ function Sync-HostMcp-Windsurf {
         Get-StableJsonString (Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json)
     } else { Get-StableJsonString @{} }
     $changed = $stableExistingJson -ne $stableNewJson
-    if ($WhatIf) { return @{ status=(Resolve-McpAuditStatus $changed); path=$path } }
-    $destDir = Split-Path $path -Parent
-    if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
-    Write-Utf8NoBom -Path $path -Content $stableNewJson
+    if ($WhatIf) { return @{ status=(Resolve-McpAuditStatus $changed); path=$path; section='mcpServers' } }
+    if ($changed -or -not (Test-Path -LiteralPath $path)) {
+        $destDir = Split-Path $path -Parent
+        if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
+        Write-Utf8NoBom -Path $path -Content $stableNewJson
+    }
     $script:state.managedFiles[$path] = @{ capability='mcp-registry'; hash=(Get-FileHash256 $path) }
-    return @{ status=(Resolve-McpWriteStatus $changed); path=$path }
+    return @{ status=(Resolve-McpWriteStatus $changed); path=$path; section='mcpServers' }
 }
 
 # ---------------------------------------------------------------------------
@@ -2698,6 +2721,25 @@ if ($Validate -or $Apply -or $Audit) {
         # Same as Test-JsonParse above: suppress the returned bool.
         if (Test-Path -LiteralPath $f) { $null = Test-TomlParse -Path $f }
     }
+
+    # Detect re-injected opencode-console hooks in Claude/Codex hook configs
+    # without modifying unmanaged hook files.
+    $hookProbeFiles = @(
+        '{userHome}/.claude/settings.json',
+        '{userHome}/.codex/hooks.json'
+    ) | ForEach-Object { Expand-AgentHubPathTemplate -Value $_ -Context $pathBinding }
+    foreach ($hookFile in $hookProbeFiles) {
+        if (-not (Test-Path -LiteralPath $hookFile -PathType Leaf)) { continue }
+        $hookText = [System.IO.File]::ReadAllText($hookFile)
+        if ($hookText -match 'opencode-console') {
+            $isBlocking = $hookText -match '"onFailure"\s*:\s*"block"'
+            $driftReport.hookWarnings += [pscustomobject]@{
+                path     = $hookFile
+                hook     = 'opencode-console'
+                blocking = [bool]$isBlocking
+            }
+        }
+    }
 }
 
 # ---------------------------------------------------------------------------
@@ -2721,9 +2763,18 @@ if ($validationErrors.Count -gt 0) {
 $driftReport.hosts | ForEach-Object {
     $mcpStatus = ($_.mcp | ForEach-Object { $_.status }) -join ', '
     Write-Host "[$($_.host)] mcp=$mcpStatus"
+    if ($whatIfMode) {
+        foreach ($mcpItem in @($_.mcp | Where-Object { $_ -and $_.status -eq 'drift' -and $_.path })) {
+            $sec = if ($mcpItem.section) { $mcpItem.section } else { 'mcpServers' }
+            Write-Host "  preview: $($mcpItem.path) [section=$sec]"
+        }
+    }
     foreach ($marketplace in @($_.marketplaces | Where-Object { $_ })) {
         Write-Host "[$($_.host)] $($marketplace.target)=$($marketplace.status) $($marketplace.detail)"
     }
+}
+foreach ($hw in @($driftReport.hookWarnings)) {
+    Write-Host "WARN: $($hw.hook) hook detected in $($hw.path) (blocking=$($hw.blocking))" -ForegroundColor Yellow
 }
 
 # Run on its own, this script is one step of the deploy, and its "Validation:

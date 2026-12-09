@@ -20,7 +20,8 @@
     "firecrawl",
     "supabase",
     "repowise-workspace",
-    "repowise"
+    "repowise",
+    "cua-driver"
   ],
   "retiredMcpPackages": [
     "chrome-devtools-mcp",
@@ -65,7 +66,7 @@
     }
   ],
   "nativeOwnedMcpIdsNote": "Where the vendor's own plugin, connector or CLI already owns the connection on a host we run, the host's copy owns the server and AgentHub registers no duplicate. These ids are NOT retiredMcpIds on purpose: retirement is a prune instruction, and pruning would delete a host's own entry, destroying its OAuth consent. No row exists for them here, so the sync generates nothing; the names that remain in activationPolicy.pluginOnly are preserved, never written and never pruned. Some are host-owned for a second reason recorded per id.",
-  "retiredMcpIdsNote": "Owner-authorized retirement 2026-10-29 for the browser servers, and 2026-11-06 for railway. Never register chrome-devtools-mcp, @playwright/mcp, or https://mcp.railway.com, and never alias mcp-playwright back to a server. These IDs are cleanup targets. Hosts use their own browser. Do not install ah-railway or railway@claude-plugins-official. Maintainer decision 2026-11-06 also removes Firecrawl and Supabase plugins, skills and MCP routes from the fleet. Credits do not activate a provider. Maintainer decision 2026-11-13 retires RepoWise: repowise-workspace and repowise are cleanup targets on every host.",
+  "retiredMcpIdsNote": "Owner-authorized retirement 2026-10-29 for the browser servers, and 2026-11-06 for railway. Never register chrome-devtools-mcp, @playwright/mcp, or https://mcp.railway.com, and never alias mcp-playwright back to a server. These IDs are cleanup targets. Hosts use their own browser. Do not install ah-railway or railway@claude-plugins-official. Maintainer decision 2026-11-06 also removes Firecrawl and Supabase plugins, skills and MCP routes from the fleet. Credits do not activate a provider. Maintainer decision 2026-11-13 retires RepoWise: repowise-workspace and repowise are cleanup targets on every host. Maintainer decision 2026-12-08 retires cua-driver on every host after MCP startup spawned Cua.AgentCursorOverlay.default and exposed unguarded foreground tools; keep raw cua-driver removed/blocked and route local desktop inspection through cua-guard.",
   "activationPolicy": {
     "recordedOn": "2026-08-04",
     "preferenceOrder": [
@@ -92,7 +93,6 @@
           "devin": "No vendor plugin carries the official Devin MCP server. Owner-configured remote entry whose native headersHelper is supplied by the private overlay and reads the key with op read through the 1Password service account at connect time; no key or key-bearing variable is stored in the config.",
           "browse": "Owner-configured OpenCode Browse local relay for signed-in Chrome/Edge. Preserve the direct registration; fleet sync must not prune it.",
           "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it.",
-          "cua-driver": "Owner-configured Cua Driver desktop MCP. Preserve registration; fleet sync must not prune it. Local interactive sessions must keep foreground tools and agent-cursor overlays off; operators may disable this MCP until a background-only allowlist is proven. A windowless launcher does not prove non-interference.",
           "higgsfield": "Owner-configured direct MCP entry. Preserve; fleet sync must not prune it.",
           "opencode_console": "Owner-configured direct MCP entry. Preserve; fleet sync must not prune it.",
           "runway": "Owner-configured direct MCP entry. Preserve; fleet sync must not prune it.",
@@ -108,7 +108,6 @@
           "devin": "No vendor plugin carries the official Devin MCP server. Preserve the owner-configured remote entry using the native Codex http_headers_helper. On Windows the live command is a wrapper that copies the User-scope 1Password token into the process before the helper runs, because the helper child drops OP_SERVICE_ACCOUNT_TOKEN (openai/codex issue 46244). Fleet sync never generates this entry.",
           "browse": "Owner-configured OpenCode Browse local relay for signed-in Chrome/Edge. Preserve the direct registration; fleet sync must not prune it.",
           "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it.",
-          "cua-driver": "Owner-configured Cua Driver desktop MCP. Preserve registration; fleet sync must not prune it. Local interactive sessions must keep foreground tools and agent-cursor overlays off; operators may disable this MCP until a background-only allowlist is proven. A windowless launcher does not prove non-interference.",
           "cloudflare": "Owner-configured direct MCP entry. Preserve; fleet sync must not prune it.",
           "1password": "Owner-configured direct MCP entry. Preserve; fleet sync must not prune it.",
           "opencode_console": "Owner-configured direct MCP entry. Preserve; fleet sync must not prune it.",
@@ -122,8 +121,7 @@
           "parallel": "Use Parallel's official hosted MCP through Cursor's native remote MCP configuration and keep the anonymous tool subset.",
           "aws-mcp": "AWS documents a direct hosted OAuth endpoint for Cursor. Use its native remote MCP configuration and consent flow, with no local proxy.",
           "browse": "Owner-configured OpenCode Browse local relay for signed-in Chrome/Edge. Preserve the direct registration; fleet sync must not prune it.",
-          "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it.",
-          "cua-driver": "Owner-configured Cua Driver desktop MCP. Preserve registration; fleet sync must not prune it. Local interactive sessions must keep foreground tools and agent-cursor overlays off; operators may disable this MCP until a background-only allowlist is proven. A windowless launcher does not prove non-interference."
+          "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it."
         },
         "grok": {
           "docwise-remote": "Native hosted DocWise in the Grok Build terminal. The personal Grok Bot connector is configured separately.",
@@ -134,8 +132,7 @@
           "aws-mcp": "A native remote override selects AWS's hosted OAuth endpoint while vendor skills remain installed. Preserve the existing disabled state and verify that the effective source replaces the bundled proxy before enabling.",
           "devin": "No vendor plugin carries the official Devin MCP server. Owner-configured remote entry whose headers_helper is a wrapper supplied by the private overlay. The wrapper copies the User-scope 1Password token into the process, because Grok's headers_helper starts with a cleaned environment, and then runs the helper. No key or key-bearing variable is stored in the config.",
           "browse": "Owner-configured OpenCode Browse local relay for signed-in Chrome/Edge. Preserve the direct registration; fleet sync must not prune it.",
-          "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it.",
-          "cua-driver": "Owner-configured Cua Driver desktop MCP. Preserve registration; fleet sync must not prune it. Local interactive sessions must keep foreground tools and agent-cursor overlays off; operators may disable this MCP until a background-only allowlist is proven. A windowless launcher does not prove non-interference."
+          "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it."
         },
         "factory": {
           "deepwiki": "Public DeepWiki at https://mcp.deepwiki.com/mcp. No API key. Shared repository index for public repos.",
@@ -146,8 +143,7 @@
           "web-search-prime": "Preserve the existing Z.ai Coding Plan hosted Web Search connection in Droid's native HTTP configuration. Sync does not provision credentials or register the server.",
           "zread": "Preserve the existing Z.ai Coding Plan hosted repository documentation connection in Droid's native HTTP configuration. Sync does not provision credentials or register the server.",
           "browse": "Owner-configured OpenCode Browse local relay for signed-in Chrome/Edge. Preserve the direct registration; fleet sync must not prune it.",
-          "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it.",
-          "cua-driver": "Owner-configured Cua Driver desktop MCP. Preserve registration; fleet sync must not prune it. Local interactive sessions must keep foreground tools and agent-cursor overlays off; operators may disable this MCP until a background-only allowlist is proven. A windowless launcher does not prove non-interference."
+          "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it."
         },
         "zcode": {
           "deepwiki": "Public DeepWiki at https://mcp.deepwiki.com/mcp. No API key. Shared repository index for public repos.",
@@ -156,24 +152,21 @@
           "parallel-research": "Preserve the optional native OAuth registration for Parallel research. Keep it disabled while consent and account attribution are pending.",
           "tavily": "Use ZCode’s native hosted MCP with OAuth enabled in its MCP settings.",
           "browse": "Owner-configured OpenCode Browse local relay for signed-in Chrome/Edge. Preserve the direct registration; fleet sync must not prune it.",
-          "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it.",
-          "cua-driver": "Owner-configured Cua Driver desktop MCP. Preserve registration; fleet sync must not prune it. Local interactive sessions must keep foreground tools and agent-cursor overlays off; operators may disable this MCP until a background-only allowlist is proven. A windowless launcher does not prove non-interference."
+          "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it."
         },
         "antigravity": {
           "deepwiki": "Public DeepWiki at https://mcp.deepwiki.com/mcp. No API key. Antigravity stores the remote as serverUrl.",
           "parallel-research": "Preserve the optional native OAuth registration for Parallel research. Keep it disabled while consent and account attribution are pending.",
           "tavily": "Preserve Antigravity’s native serverUrl entry and native OAuth for the hosted Tavily endpoint.",
           "browse": "Owner-configured OpenCode Browse local relay for signed-in Chrome/Edge. Preserve the direct registration; fleet sync must not prune it.",
-          "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it.",
-          "cua-driver": "Owner-configured Cua Driver desktop MCP. Preserve registration; fleet sync must not prune it. Local interactive sessions must keep foreground tools and agent-cursor overlays off; operators may disable this MCP until a background-only allowlist is proven. A windowless launcher does not prove non-interference."
+          "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it."
         },
         "copilot": {
           "docwise-remote": "Native hosted DocWise with an environment-backed bearer token.",
           "deepwiki": "Public DeepWiki at https://mcp.deepwiki.com/mcp. No API key. Shared repository index for public repos.",
           "tavily": "Preserve the Copilot CLI user-level HTTP registration. Check OAuth support in the installed CLI before relying on tools.",
           "browse": "Owner-configured OpenCode Browse local relay for signed-in Chrome/Edge. Preserve the direct registration; fleet sync must not prune it.",
-          "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it.",
-          "cua-driver": "Owner-configured Cua Driver desktop MCP. Preserve registration; fleet sync must not prune it. Local interactive sessions must keep foreground tools and agent-cursor overlays off; operators may disable this MCP until a background-only allowlist is proven. A windowless launcher does not prove non-interference."
+          "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it."
         },
         "vscode-insiders": {
           "deepwiki": "Public DeepWiki at https://mcp.deepwiki.com/mcp. No API key. Shared repository index for public repos.",
@@ -204,7 +197,6 @@
           "tavily": "Preserve the Tavily-hosted Streamable HTTP entry and native OAuth state in Cline CLI and the extension. Authorize each surface in Cline.",
           "browse": "Owner-configured OpenCode Browse local relay for signed-in Chrome/Edge. Preserve the direct registration; fleet sync must not prune it.",
           "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it.",
-          "cua-driver": "Owner-configured Cua Driver desktop MCP. Preserve registration; fleet sync must not prune it. Local interactive sessions must keep foreground tools and agent-cursor overlays off; operators may disable this MCP until a background-only allowlist is proven. A windowless launcher does not prove non-interference.",
           "desktop-commander": "Existing local device entry. Keep it disabled. Fleet sync must not prune it and must not enable it."
         },
         "opencode": {
@@ -227,7 +219,6 @@
           "gcp-storage": "Preserve the existing Google-hosted Cloud Storage MCP in OpenCode's native remote configuration. Google Cloud authorization is independent.",
           "google-drive": "Preserve the existing Google-hosted Drive MCP in OpenCode's native remote configuration. Google Workspace OAuth is independent.",
           "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it.",
-          "cua-driver": "Owner-configured Cua Driver desktop MCP. Preserve registration; fleet sync must not prune it. Local interactive sessions must keep foreground tools and agent-cursor overlays off; operators may disable this MCP until a background-only allowlist is proven. A windowless launcher does not prove non-interference.",
           "context7": "Owner-configured direct MCP entry. Preserve; fleet sync must not prune it.",
           "github": "Owner-configured direct MCP entry. Preserve; fleet sync must not prune it.",
           "opencode-console": "Owner-configured direct MCP entry. Preserve; fleet sync must not prune it."
@@ -265,7 +256,6 @@
           "parallel": "Use kilo mcp add to register the vendor hosted anonymous HTTP endpoint in kilo.jsonc.",
           "browse": "Owner-configured OpenCode Browse local relay for signed-in Chrome/Edge. Preserve the direct registration; fleet sync must not prune it.",
           "browser-skill": "Owner-configured BrowserSkill (bsk) MCP for Agent Window automation on the same profiles. Preserve the direct registration; fleet sync must not prune it.",
-          "cua-driver": "Owner-configured Cua Driver desktop MCP. Preserve registration; fleet sync must not prune it. Local interactive sessions must keep foreground tools and agent-cursor overlays off; operators may disable this MCP until a background-only allowlist is proven. A windowless launcher does not prove non-interference.",
           "docwise-remote": "Native hosted DocWise with an environment-backed bearer token."
         },
         "mimo-code": {
@@ -527,6 +517,297 @@
       "hostScopeNote": "One public index for every host that can store a remote MCP URL. No Devin key is stored. Private repository indexes remain on the devin server for Claude, Codex, Grok, and on Devin Desktop's native wiki. Kiro has the same public URL in its own MCP file and is outside pluginOnly.",
       "notes": "Official public server: https://docs.devin.ai/work-with-devin/deepwiki-mcp. Tools are read_wiki_structure, read_wiki_contents, and ask_wiki_question. Public GitHub repositories only. Wiki generation stays at the default Low effort, which is free. Do not add a Devin CLI install, a second plugin, or a persisted DEVIN_API_KEY to duplicate this.",
       "registryOwnershipNote": "Registry-owned: the free public DeepWiki endpoint needs no auth and is preserved per host by activationPolicy.pluginOnly. The plausible AgentHub owner, the research package, forbids bundled MCPs ('provider connections belong to the vendor or native host')."
+    },
+    {
+      "id": "browse",
+      "name": "OpenCode Browse (owner-configured visible non-activating browser bridge)",
+      "scope": "owner-configured",
+      "scopeNote": "Fleet sync skips owner-configured entries. pluginOnly preserves existing direct entries; operator profile bindings live in the private overlay.",
+      "transport": "stdio",
+      "activationMode": "on-demand-local",
+      "credentialPolicy": "none-in-config; operates through the signed-in browser extension relay without storing cookies or tokens in MCP config.",
+      "protocol": {
+        "revision": null,
+        "verifiedOn": "2026-12-09",
+        "verification": "Live initialize protocol revision cannot be established from static registry metadata alone; extension relay health and profile bindings are verified separately by scripts/Test-BrowserBinding.ps1."
+      },
+      "localProcessPolicy": {
+        "instancing": "one-process-per-host-connection",
+        "note": "Owner-configured stdio bridge connecting to the local extension relay. Guarded by scripts/browser-guard.mjs for non-activating profile/tab enforcement."
+      },
+      "nonintrusive": {
+        "presentation": "visible-task-owned-tab-or-window",
+        "headlessOptional": true,
+        "inputIsolation": "nonactivating-extension-cdp",
+        "profileBinding": "required-fail-closed",
+        "ownerTabsOnly": true,
+        "singleControllerPerTab": true,
+        "humanControlRetained": true,
+        "guardScript": "{registryRoot}/scripts/browser-guard.mjs",
+        "forbidden": [
+          "focus",
+          "bring_to_front",
+          "show-without-explicit-handoff",
+          "silent-profile-substitution",
+          "borrow-without-grant",
+          "clipboard",
+          "native-dialog-auto-accept",
+          "automatic-foreground-fallback"
+        ]
+      },
+      "owner": {
+        "type": "registry",
+        "id": "mcp-registry"
+      },
+      "registryOwnershipNote": "Registry-owned metadata row declaring nonintrusive policy for the owner-configured browse bridge; per-machine instance IDs and routing live in the private overlay.",
+      "hosts": [
+        "amp",
+        "antigravity",
+        "claude",
+        "cline",
+        "codex",
+        "copilot",
+        "cursor",
+        "devin",
+        "factory",
+        "grok",
+        "kilo",
+        "mimo-code",
+        "opencode",
+        "vscode-insiders",
+        "warp"
+      ]
+    },
+    {
+      "id": "browser-skill",
+      "name": "BrowserSkill (bsk, owner-configured visible Agent Window browser bridge)",
+      "scope": "owner-configured",
+      "scopeNote": "Fleet sync skips owner-configured entries. pluginOnly preserves existing direct entries; operator instance IDs live in the private overlay.",
+      "transport": "stdio",
+      "activationMode": "on-demand-local",
+      "credentialPolicy": "none-in-config; operates through the signed-in browser extension without storing cookies or tokens in MCP config.",
+      "protocol": {
+        "revision": null,
+        "verifiedOn": "2026-12-09",
+        "verification": "Live initialize protocol revision cannot be established from static registry metadata alone; daemon and profile bindings are verified separately by scripts/Test-BrowserBinding.ps1."
+      },
+      "localProcessPolicy": {
+        "instancing": "one-process-per-host-connection",
+        "note": "Owner-configured stdio bridge connecting to the local bsk daemon (BSK_AUTO_START=0 with capability-invoked foreground daemon outside host Job Objects). Guarded by scripts/browser-guard.mjs."
+      },
+      "nonintrusive": {
+        "presentation": "visible-agent-window",
+        "headlessOptional": true,
+        "inputIsolation": "nonactivating-agent-window-cdp",
+        "profileBinding": "required-fail-closed",
+        "ownerTabsOnly": true,
+        "singleControllerPerTab": true,
+        "humanControlRetained": true,
+        "guardScript": "{registryRoot}/scripts/browser-guard.mjs",
+        "forbidden": [
+          "--focus",
+          "focus:true",
+          "bring_to_front",
+          "window-activate",
+          "tab-borrow-without-grant",
+          "silent-profile-substitution",
+          "clipboard",
+          "native-dialog-auto-accept",
+          "automatic-foreground-fallback"
+        ]
+      },
+      "owner": {
+        "type": "registry",
+        "id": "mcp-registry"
+      },
+      "registryOwnershipNote": "Registry-owned metadata row declaring nonintrusive policy for the owner-configured browser-skill bridge; per-machine instance IDs and routing live in the private overlay.",
+      "hosts": [
+        "amp",
+        "antigravity",
+        "claude",
+        "cline",
+        "codex",
+        "copilot",
+        "cursor",
+        "devin",
+        "factory",
+        "grok",
+        "kilo",
+        "mimo-code",
+        "opencode",
+        "vscode-insiders",
+        "warp"
+      ]
+    },
+    {
+      "id": "cua-guard",
+      "name": "CUA Guard (default-deny non-activating accessibility desktop MCP)",
+      "scope": "on-demand-desktop",
+      "transport": "stdio",
+      "activationMode": "on-demand-local",
+      "startupEnabled": false,
+      "command": "node",
+      "args": [
+        "{registryRoot}/scripts/cua-guard.mjs",
+        "mcp"
+      ],
+      "env": {
+        "AGENTHUB_CUA_BACKEND": "${env:AGENTHUB_CUA_BACKEND}",
+        "AGENTHUB_CUA_ALLOWLIST": "${env:AGENTHUB_CUA_ALLOWLIST}"
+      },
+      "credentialPolicy": "none-in-config; no credentials. Operator-pinned backend binary path and qualified app allowlist are supplied via generic environment variables or the private overlay.",
+      "protocol": {
+        "revision": "2024-11-05",
+        "verifiedOn": "2026-12-09",
+        "verification": "stdio initialize against scripts/cua-guard.mjs mcp verified by node --test scripts/cua-guard.test.mjs (33/33 passing): returned protocolVersion 2024-11-05, serverInfo cua-guard 1.0.0, read-only default tools/list, and pre-execution BLOCKED/FOREGROUND_REQUIRED enforcement."
+      },
+      "localProcessPolicy": {
+        "instancing": "one-process-per-plugin-connection",
+        "declaredByHostCount": 0,
+        "note": "Opt-in on-demand stdio guard wrapping pinned agent-desktop v1.4.0. Not persisted as a session-start server. Public default is read-only; writes fail closed unless an overlay allowlist qualifies exact exe + version + window class + action tuples."
+      },
+      "nonintrusive": {
+        "presentation": "visible-in-place-window",
+        "headlessOptional": false,
+        "inputIsolation": "nonactivating-accessibility-only",
+        "defaultMode": "read-only-fail-closed",
+        "allowlistRequiredForWrites": true,
+        "identityBinding": "pid+hwnd+snapshot_id",
+        "windowOwnership": "single-controller-lease",
+        "humanControlRetained": true,
+        "humanTakeoverFence": true,
+        "startupOverlayCheck": true,
+        "telemetryChecks": [
+          "foreground",
+          "cursor",
+          "clipboard_sequence",
+          "top_level_overlays"
+        ],
+        "guardScript": "{registryRoot}/scripts/cua-guard.mjs",
+        "forbidden": [
+          "focus",
+          "focus-window",
+          "bring_to_front",
+          "launch",
+          "close-app",
+          "minimize",
+          "maximize",
+          "restore",
+          "move-window",
+          "resize-window",
+          "open-system-surface",
+          "clipboard",
+          "global-key-hotkey-mouse-drag",
+          "--headed",
+          "coordinate-click",
+          "cursor-overlay",
+          "unknown-tool",
+          "automatic-foreground-fallback"
+        ]
+      },
+      "owner": {
+        "type": "registry",
+        "id": "mcp-registry"
+      },
+      "registryOwnershipNote": "Registry-owned portable guard mechanism (scripts/cua-guard.mjs). Per-machine backend path and app allowlist live in the private overlay.",
+      "hosts": [
+        "claude",
+        "codex",
+        "cursor",
+        "grok",
+        "opencode"
+      ],
+      "hostScopeNote": "hosts[] declares eligibility for opt-in/qualification use only; not persisted at session start.",
+      "hostConfigOverrides": {
+        "opencode": {
+          "enabled": false
+        },
+        "cline": {
+          "disabled": true
+        }
+      }
     }
-  ]
+  ],
+  "nonintrusivePolicies": {
+    "browse": {
+      "presentation": "visible-task-owned-tab-or-window",
+      "headlessOptional": true,
+      "inputIsolation": "nonactivating-extension-cdp",
+      "profileBinding": "required-fail-closed",
+      "ownerTabsOnly": true,
+      "singleControllerPerTab": true,
+      "humanControlRetained": true,
+      "guardScript": "{registryRoot}/scripts/browser-guard.mjs",
+      "forbidden": [
+        "focus",
+        "bring_to_front",
+        "show-without-explicit-handoff",
+        "silent-profile-substitution",
+        "borrow-without-grant",
+        "clipboard",
+        "native-dialog-auto-accept",
+        "automatic-foreground-fallback"
+      ]
+    },
+    "browser-skill": {
+      "presentation": "visible-agent-window",
+      "headlessOptional": true,
+      "inputIsolation": "nonactivating-agent-window-cdp",
+      "profileBinding": "required-fail-closed",
+      "ownerTabsOnly": true,
+      "singleControllerPerTab": true,
+      "humanControlRetained": true,
+      "guardScript": "{registryRoot}/scripts/browser-guard.mjs",
+      "forbidden": [
+        "--focus",
+        "focus:true",
+        "bring_to_front",
+        "window-activate",
+        "tab-borrow-without-grant",
+        "silent-profile-substitution",
+        "clipboard",
+        "native-dialog-auto-accept",
+        "automatic-foreground-fallback"
+      ]
+    },
+    "cua-guard": {
+      "presentation": "visible-in-place-window",
+      "headlessOptional": false,
+      "inputIsolation": "nonactivating-accessibility-only",
+      "defaultMode": "read-only-fail-closed",
+      "allowlistRequiredForWrites": true,
+      "identityBinding": "pid+hwnd+snapshot_id",
+      "windowOwnership": "single-controller-lease",
+      "humanControlRetained": true,
+      "humanTakeoverFence": true,
+      "startupOverlayCheck": true,
+      "telemetryChecks": [
+        "foreground",
+        "cursor",
+        "clipboard_sequence",
+        "top_level_overlays"
+      ],
+      "guardScript": "{registryRoot}/scripts/cua-guard.mjs",
+      "forbidden": [
+        "focus",
+        "focus-window",
+        "bring_to_front",
+        "launch",
+        "close-app",
+        "minimize",
+        "maximize",
+        "restore",
+        "move-window",
+        "resize-window",
+        "open-system-surface",
+        "clipboard",
+        "global-key-hotkey-mouse-drag",
+        "--headed",
+        "coordinate-click",
+        "cursor-overlay",
+        "unknown-tool",
+        "automatic-foreground-fallback"
+      ]
+    }
+  }
 }

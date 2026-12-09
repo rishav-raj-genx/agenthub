@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     Resolves the effective capability set from the core registry plus overlay.
@@ -11,6 +11,27 @@ Public-first layout:
   - Public packages stay under packages/ — never disable
     them as part of overlay migration.
 #>
+
+function Assert-AgentHubSchemaVersion {
+    param(
+        [Parameter(Mandatory)]$Document,
+        [Parameter(Mandatory)][string]$DocumentName,
+        [Parameter(Mandatory)][int[]]$SupportedVersions,
+        [switch]$AllowMissing
+    )
+    if ($null -eq $Document) { return }
+    $prop = $Document.PSObject.Properties['schemaVersion']
+    if (-not $prop) {
+        if ($AllowMissing) { return }
+        throw "Missing schemaVersion in $DocumentName (supported: $($SupportedVersions -join ', ')). Refusing to proceed before mutation."
+    }
+    $raw = $prop.Value
+    $parsed = 0
+    $isValidInt = ($null -ne $raw) -and -not ($raw -is [bool]) -and [int]::TryParse([string]$raw, [ref]$parsed) -and ([string]$raw -eq [string]$parsed)
+    if (-not $isValidInt -or $parsed -notin $SupportedVersions) {
+        throw "Unsupported schemaVersion '$raw' in $DocumentName (supported: $($SupportedVersions -join ', ')). Refusing to proceed before mutation."
+    }
+}
 
 function Get-AgentHubOverlayRoot {
     param(
@@ -26,7 +47,7 @@ function Get-AgentHubOverlayRoot {
     }
     if (-not [string]::IsNullOrWhiteSpace($env:AGENTHUB_OVERLAY)) {
         $explicit = [System.IO.Path]::GetFullPath($env:AGENTHUB_OVERLAY).TrimEnd('\', '/')
-        if (-not (Test-Path -LiteralPath $explicit)) {
+        if (-not (Test-Path -LiteralPath $explicit -PathType Container)) {
             throw "AGENTHUB_OVERLAY is '$explicit' but that directory does not exist. Pass a real overlay or AGENTHUB_OVERLAY=off."
         }
         $resolution.Root = $explicit
@@ -105,7 +126,9 @@ function Get-AgentHubOverlayManifest {
     if (-not (Test-Path -LiteralPath $path)) {
         throw "Overlay root '$OverlayRoot' has no overlay.json."
     }
-    return Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    $manifest = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    Assert-AgentHubSchemaVersion -Document $manifest -DocumentName $path -SupportedVersions @(1) -AllowMissing
+    return $manifest
 }
 
 function Get-AgentHubPrivateMarketplaceName {
@@ -126,7 +149,9 @@ function Get-AgentHubOverlayCapabilitiesDocument {
     if (-not $OverlayRoot) { return $null }
     $path = Join-Path $OverlayRoot 'capabilities.json'
     if (-not (Test-Path -LiteralPath $path)) { return $null }
-    return Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    $doc = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    Assert-AgentHubSchemaVersion -Document $doc -DocumentName $path -SupportedVersions @(1, 2) -AllowMissing
+    return $doc
 }
 
 function Test-AgentHubCapabilityPrivate {
@@ -298,6 +323,9 @@ function Resolve-AgentHubPolicyPath {
     $core = Join-Path $RepositoryRoot 'policy-core.md'
     $overlay = Get-AgentHubOverlayRoot -RepositoryRoot $RepositoryRoot -ReportPrimaryCheckout:$ReportPrimaryCheckout
     if ($overlay) {
+        if (Test-Path -LiteralPath (Join-Path $overlay 'overlay.json') -PathType Leaf) {
+            $null = Get-AgentHubOverlayManifest -OverlayRoot $overlay
+        }
         $private = Join-Path $overlay 'global-agent-policy.md'
         if (Test-Path -LiteralPath $private -PathType Leaf) { return $private }
     }
