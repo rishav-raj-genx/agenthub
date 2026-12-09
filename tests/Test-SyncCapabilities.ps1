@@ -67,13 +67,17 @@ function Invoke-SyncCapabilities {
     $allArgs = @('-NoProfile', '-File', $syncScript) + $ExtraArgs
     $previousEap = $ErrorActionPreference
     $previousLad = $env:LOCALAPPDATA
+    $previousOverlay = $env:AGENTHUB_OVERLAY
     $ErrorActionPreference = 'Continue'
     try {
         $env:LOCALAPPDATA = $LocalAppData
+        # The fixture root is synthetic; an owner overlay must not add capability rows to it.
+        $env:AGENTHUB_OVERLAY = ''
         $output = & $hostExe @allArgs 2>&1 | Out-String
     } finally {
         $ErrorActionPreference = $previousEap
         $env:LOCALAPPDATA = $previousLad
+        $env:AGENTHUB_OVERLAY = $previousOverlay
     }
     return @{ ExitCode = $LASTEXITCODE; Output = $output }
 }
