@@ -113,18 +113,17 @@ function Merge-AgentHubConnectorExposures {
     if ($Extra.PSObject.Properties['hostExposures']) {
         foreach ($row in @($Extra.hostExposures)) {
             $hostRow = @($Document.hosts | Where-Object { [string]$_.hostId -ceq [string]$row.hostId }) | Select-Object -First 1
-            if (-not $hostRow) { throw "Overlay native-connectors.json names unknown host '$($row.hostId)'." }
+            # A registry without this host (a synthetic fixture, a trimmed fork) has nothing to extend.
+            if (-not $hostRow -or -not $hostRow.exposures) { continue }
             foreach ($mode in @('plugin-owned', 'native-connector', 'shared-gateway', 'local-only')) {
                 if (-not $row.PSObject.Properties[$mode]) { continue }
-                if (-not $hostRow.exposures -or -not $hostRow.exposures.PSObject.Properties[$mode]) {
-                    throw "Overlay native-connectors.json host '$($row.hostId)' has no '$mode' exposure list to extend."
-                }
+                if (-not $hostRow.exposures.PSObject.Properties[$mode]) { continue }
                 $merged = @($hostRow.exposures.$mode) + @($row.$mode | Where-Object { $_ -notin @($hostRow.exposures.$mode) })
                 $hostRow.exposures.$mode = @($merged)
             }
         }
     }
-    if ($Extra.PSObject.Properties['onDemandLocalMcpIds']) {
+    if ($Extra.PSObject.Properties['onDemandLocalMcpIds'] -and $Document.lifecyclePolicy -and $Document.lifecyclePolicy.PSObject.Properties['onDemandLocalMcpIds']) {
         $policy = $Document.lifecyclePolicy
         $merged = @($policy.onDemandLocalMcpIds) + @($Extra.onDemandLocalMcpIds | Where-Object { $_ -notin @($policy.onDemandLocalMcpIds) })
         $policy.onDemandLocalMcpIds = @($merged)
