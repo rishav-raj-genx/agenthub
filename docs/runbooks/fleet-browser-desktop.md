@@ -1,39 +1,44 @@
 ﻿# Fleet browser, desktop, and compute
 
-Portable defaults for coding-agent hosts. Operator-specific profiles, account maps, instance IDs, preference order, spend caps, and inference routes live in the **private overlay**, not in this public tree.
+Portable defaults for coding-agent hosts. Operator-specific profiles, account maps, instance IDs, preference order, spend caps, app allowlists, and inference routes live in the **private overlay**, not in this public tree.
 
-## Hard default (local interactive session)
+## Governing visible non-activating standard
 
-Normal local operation must **never** automatically:
+Normal local BUA and CUA should run in **visible, inspectable, task-owned windows/tabs** with **human control retained at all times**. Headless/windowless rendering is optional, not preferred. "Background" means **non-activating and input-independent**, not hidden.
 
-- activate another window or switch the owner's active browser tab
+Across the full lifecycle (init, process/browser start, attach, window/tab creation, ordinary actions, file handling, retries, reconnect, fallback, cancellation, and cleanup), normal local operation must **never**:
+
+- activate another OS window or switch the owner's active browser tab
 - move, click, scroll, or drag using the shared OS pointer
 - inject keyboard input into the shared foreground input queue
-- overwrite or clear the clipboard
-- open foreground dialogs or agent-cursor overlays that interrupt the owner
+- overwrite or clear the system clipboard
+- suppress human input, lock out the human from viewing/interacting/stopping, or spawn cursor overlays (`AgentCursorOverlay`)
 
-This applies to startup, normal actions, retries, recovery, and fallbacks. Briefly stealing focus and restoring it is still a failure. An idle period is not permission to take over the desktop.
+Briefly stealing focus and restoring it afterward is still a failure. An idle period is not permission to take over the desktop.
 
-If an action cannot run without those effects: use an approved **separate interactive desktop**, or report the limitation. Do **not** automatically fall back to foreground control, headed mode, global input, or clipboard paste. Local foreground takeover is a separate mode the owner must explicitly select.
+- **Fail closed before side effects:** unknown tools/flags or foreground/global-input-required operations must return `{status: "BLOCKED", ...}` with `side_effects: "none"` BEFORE execution, with **zero automatic fallback** to foreground control, `bring_to_front`, `--focus`, `--headed`, global click/drag/hotkey, clipboard paste, or another wrapper.
+- **Single controller & human takeover:** one agent controller per owned tab or window; competing agents queue or are denied before mutation. Human interaction/takeover fences further agent mutations until explicitly released. On cancellation or takeover, retain the internal ownership fence until all admitted in-flight actions finish, cancel, or are fenced from further mutation.
+- **Proof discipline:** a windowless MCP launcher, a `delivery_mode: background` argument, UIA usage, or a tool name does **not** prove non-interference. Enforcement must happen at the tool/guard boundary (`scripts/browser-guard.mjs`, `scripts/cua-guard.mjs`) and be backed by live before/after telemetry (`GetForegroundWindow`, cursor position, clipboard sequence number, top-level overlay windows).
 
-A windowless MCP launcher, a `delivery_mode: background` argument, UIA usage, or a name like `cua-driver` does **not** prove background delivery. Unknown or foreground-required actions must be unavailable in normal local mode through configuration or allowlists, not prose alone.
+## Browser (BUA)
 
-## Browser
+- **Default:** OpenCode Browse on the operator's signed-in browser profiles (explicit profile/account binding required; missing or mismatched profiles fail closed and never silently substitute).
+- **Opt-in:** BrowserSkill (`bsk`) when the task needs visible Agent Window / shared-control workflows (`BSK_AUTO_START=0` with a capability-invoked foreground daemon when host Job Objects block daemon auto-start).
+- **Guard:** `scripts/browser-guard.mjs` enforces explicit profile binding, visible non-activating preferences, per-tab ownership leases, human-takeover fencing, safe cancellation, and pre-execution rejection of `--focus`, `focus:true`, ungranted `tab borrow`, clipboard/native-dialog auto-accept, and unknown flags.
+- **Isolated QA:** `agent-browser` / Playwright / remote sandbox — never signed-in operator profiles.
+- **Registry contract:** `registry/mcps.json` declares machine-readable `nonintrusive` metadata for `browse` and `browser-skill`. Per-machine routing tables stay in the private overlay.
 
-- **Default:** OpenCode Browse on the operator's signed-in browser profiles (select the profile explicitly; never silently substitute).
-- **Opt-in:** BrowserSkill (`bsk`) when the task needs Agent Window / shared-control workflows.
-- **Isolated QA:** agent-browser / Playwright / remote sandbox — never signed-in personal profiles.
-- **MCP launch:** windowless stdio proxy (no console popups). Operators commonly wrap `browse` / `bsk` / `cua-driver` with a windowless launcher.
-- **Skills:** public packages describe the lanes; per-machine routing tables stay in the private overlay / local skill state.
-- Prefer browser-native DOM / protocol actions. Verify attachment, navigation, interaction, and cleanup do not activate tabs or windows.
+## Desktop (CUA)
 
-## Desktop
-
-- **Intended local path (when enabled and allowlisted):** `cua-driver` background / UIA only (`set_value`, `invoke_menu`, no-focus `launch_app`, read-only window state). Foreground tools (`bring_to_front`, pointer click/drag, `hotkey`, agent cursor overlay, foreground `delivery_mode`) must stay unavailable in normal local mode.
-- **Not default:** agent-desktop, Windows-MCP, Terminator, native Codex computer-use on the owner's PC.
-- **Foreground physical GUI** (drag, stubborn dialogs, full mouse takeover): queue one job at a time on a dedicated Windows worker (remote desktop VM). Escalate only after a verified background path fails, and never by auto-retrying headed/global input locally.
-- **Skill:** `fleet-desktop` (local/operator wiring is overlay-owned).
-- Operators who hit non-interference failures should disable the local `cua-driver` MCP and any `serve`/autostart daemon until a background-only allowlist is proven.
+- **`cua-driver` retired / blocked:** raw `cua-driver` is in `registry/mcps.json` `retiredMcpIds` and must not be registered to hosts (its MCP startup spawned `Cua.AgentCursorOverlay.default` and exposed unguarded foreground tools).
+- **Guarded local accessibility lane (`cua-guard` + pinned `agent-desktop` v1.4.0):**
+  - Entry point: `scripts/cua-guard.mjs` (zero-dependency stdio MCP server & CLI, registered as opt-in `on-demand-desktop` `cua-guard` in `registry/mcps.json`, `startupEnabled: false`).
+  - Backend binary: pinned `agent-desktop` v1.4.0 supplied via generic `AGENTHUB_CUA_BACKEND` (verified by SHA-256 before execution; never added to `PATH`, never registered raw to any host, and never launched with `--headed`).
+  - **Public default = read-only:** `list_apps`, `list_windows`, bounded window-scoped `snapshot`, `status`, `cancel` (plus `takeover`/`release`). `window_screenshot` stays blocked (`UNVERIFIED_NONACTIVATING`) until non-activating capture is verified for the host.
+  - **Qualified writes only:** `set_value`, `invoke`, `toggle`, `select`, `expand_collapse`, and `scroll` via ref require an explicit overlay allowlist (`AGENTHUB_CUA_ALLOWLIST`, `schemaVersion: 1`) matching exact `exe` + `version` + window `class` + `action`, plus guard-issued `pid + hwnd + snapshot_id` identity verification, single-controller window lease, human-takeover fencing, per-call timeout + process-tree kill on `cancel`, startup overlay detection, and before/after focus/cursor/clipboard telemetry.
+  - **Hard-blocked before execution (`BLOCKED` / `FOREGROUND_REQUIRED`, `side_effects: "none"`):** `focus-window`, `focus`, `bring_to_front`, `launch`, `close-app`, `minimize`/`maximize`/`restore`/`move-window`/`resize-window`, `open-system-surface`, all `clipboard-*`, all global `key`/`hotkey`/`mouse`/`drag`/`type`, `--headed`, coordinate clicks, and any unknown tool.
+- **Not default locally:** raw `agent-desktop`, `Windows-MCP`, `Terminator`, `open-computer-use`, and native host foreground computer-use daemons.
+- **Explicit foreground-worker escalation:** when a task genuinely requires foreground/physical GUI input (drag, stubborn dialogs, unallowlisted apps, or full mouse/keyboard takeover), escalate explicitly to a dedicated viewable remote session — an authorized remote Windows worker (Daytona or AWS, comparing complete cost) for Windows apps, or `e2b-dev/desktop` for Linux GUI — **never** by auto-retrying foreground/headed input on the owner's workstation.
 
 ## Compute (lean operator host)
 
@@ -45,4 +50,4 @@ Canonical skill refs: `packages/coding-agent-dispatch/.../compute.md`, mobile la
 4. DNS/edge products are not compute unless the task is DNS.
 5. Operator workstation stays light — approved signed-in browser/desktop bridges and orchestration only.
 
-Private operator mirrors: overlay `global-agent-policy.md`, `guidance/operations.md`, `guidance/fleet-browser-desktop.md`.
+Private operator mirrors: overlay `global-agent-policy.md`, `guidance/operations.md`, `guidance/fleet-browser-desktop.md`, `config/cua-allowlist.json`.
