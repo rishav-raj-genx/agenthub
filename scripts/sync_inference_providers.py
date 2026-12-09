@@ -32,6 +32,204 @@ OVERLAY_KEYS = ("provider", "models", "legacyProviderIds")
 MANAGED_BEGIN = "# BEGIN agenthub-daytona managed block"
 MANAGED_END = "# END agenthub-daytona managed block"
 
+FUNDING_CLASSES = (
+    "interactive subscription",
+    "coding/token plan",
+    "API grant",
+    "prepaid wallet",
+    "cash PAYG",
+    "infra",
+)
+DISALLOWED_AUTO_FALLBACK_CLASSES = frozenset({"cash PAYG", "prepaid wallet"})
+ENV_PRECEDENCE_ORDER = ("profile", "process", "user", "service")
+ESTABLISHED_GO_ENV_NAMES = (
+    "OPENCODE_API_KEY",
+    "OPENCODE_GO_API_KEY",
+    "OPENCODE_GO_BASE_URL",
+    "OPENCODE_GO_OPENAI_BASE_URL",
+    "OPENCODE_GO_MODELS_URL",
+)
+DATA_POLICY_SETTINGS = ("training", "retention", "abuse_review", "opt_in")
+
+
+def resolve_funding_class(spec: dict[str, Any]) -> str:
+    """Return the explicit funding class for the configured provider (default: infra)."""
+    raw = str((spec.get("provider") or {}).get("fundingClass") or "infra").strip()
+    if raw not in FUNDING_CLASSES:
+        raise ValueError(f"Unsupported fundingClass {raw!r}; expected one of {FUNDING_CLASSES}")
+    return raw
+
+
+def resolve_scoped_env(
+    name: str,
+    *,
+    profile_env: dict[str, str] | None = None,
+    process_env: dict[str, str] | None = None,
+    user_env: dict[str, str] | None = None,
+    service_env: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Inspect presence and effective precedence across scopes without ever exposing values."""
+    scope_maps = {
+        "profile": profile_env or {},
+        "process": process_env if process_env is not None else os.environ,
+        "user": user_env or {},
+        "service": service_env or {},
+    }
+    scopes: dict[str, str] = {}
+    effective_scope: str | None = None
+    for scope in ENV_PRECEDENCE_ORDER:
+        mapping = scope_maps[scope]
+        if scope == "service" and service_env is None:
+            scopes[scope] = "unknown"
+            continue
+        if scope == "user" and user_env is None:
+            scopes[scope] = "unknown"
+            continue
+        if scope == "profile" and profile_env is None:
+            scopes[scope] = "absent"
+            continue
+        val = mapping.get(name)
+        is_present = isinstance(val, str) and bool(val.strip())
+        scopes[scope] = "present" if is_present else "absent"
+        if is_present and effective_scope is None:
+            effective_scope = scope
+    return {
+        "name": name,
+        "present": effective_scope is not None,
+        "effectiveScope": effective_scope,
+        "scopes": scopes,
+        "redacted": True,
+    }
+
+
+def audit_env_inventory(
+    names: tuple[str, ...] = ESTABLISHED_GO_ENV_NAMES,
+    *,
+    profile_env: dict[str, str] | None = None,
+    process_env: dict[str, str] | None = None,
+    user_env: dict[str, str] | None = None,
+    service_env: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """Enumerate env variable presence/precedence across scopes with zero secret values."""
+    return [
+        resolve_scoped_env(
+            name,
+            profile_env=profile_env,
+            process_env=process_env,
+            user_env=user_env,
+            service_env=service_env,
+        )
+        for name in names
+    ]
+
+
+def evaluate_env_refresh(
+    before_process_binding: str | None,
+    after_user_binding: str | None,
+    *,
+    process_restarted: bool = False,
+) -> dict[str, Any]:
+    """Changing a user variable does not certify a running process as refreshed until restart."""
+    user_changed = before_process_binding != after_user_binding
+    refreshed = bool(process_restarted) if user_changed else True
+    return {
+        "userVariableChanged": user_changed,
+        "processRestarted": bool(process_restarted),
+        "processRefreshed": refreshed,
+        "requiresExplicitRestart": user_changed and not process_restarted,
+    }
+
+
+def evaluate_route_fallback(
+    *,
+    event: str,
+    funding_class: str,
+    entitlement_known: bool = True,
+    allow_payg_fallback: bool = False,
+    allow_extra_usage: bool = False,
+    shared_quota_remaining: int | None = None,
+    quota_label_is_estimate: bool = False,
+    data_class: str = "ordinary_private",
+    data_policy: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Enforce CORE-7 funding, shared-quota, data-policy, and no-PAYG-fallback guards."""
+    if funding_class not in FUNDING_CLASSES:
+        return {
+            "action": "block",
+            "reason": "invalid_funding_class",
+            "fallbackAllowed": False,
+            "extraUsageActivated": False,
+            "paygFallback": False,
+        }
+
+    if data_policy is not None:
+        training_enabled = bool(data_policy.get("training", False))
+        allowed_classes = set(data_policy.get("allowedDataClasses") or [])
+        if data_class == "ordinary_private" and training_enabled:
+            return {
+                "action": "block",
+                "reason": "training_enabled_for_ordinary_private",
+                "fallbackAllowed": False,
+                "extraUsageActivated": False,
+                "paygFallback": False,
+                "settingsMutated": False,
+            }
+        if allowed_classes and data_class not in allowed_classes:
+            return {
+                "action": "block",
+                "reason": "unsupported_data_class",
+                "fallbackAllowed": False,
+                "extraUsageActivated": False,
+                "paygFallback": False,
+                "settingsMutated": False,
+            }
+
+    if not entitlement_known:
+        return {
+            "action": "block",
+            "reason": "unknown_entitlement",
+            "fallbackAllowed": False,
+            "extraUsageActivated": False,
+            "paygFallback": False,
+        }
+
+    if quota_label_is_estimate and shared_quota_remaining is None:
+        return {
+            "action": "block",
+            "reason": "estimate_not_entitlement",
+            "fallbackAllowed": False,
+            "extraUsageActivated": False,
+            "paygFallback": False,
+        }
+
+    if shared_quota_remaining is not None and shared_quota_remaining <= 0:
+        return {
+            "action": "block",
+            "reason": "shared_quota_exhausted",
+            "fallbackAllowed": False,
+            "extraUsageActivated": False,
+            "paygFallback": False,
+        }
+
+    if event in ("429", "503", "outage", "stale_ledger"):
+        return {
+            "action": "block",
+            "reason": f"stop_and_report_{event}",
+            "fallbackAllowed": False,
+            "extraUsageActivated": False,
+            "paygFallback": False,
+            "requestedPaygIgnored": bool(allow_payg_fallback or allow_extra_usage),
+        }
+
+    return {
+        "action": "allow",
+        "reason": "authorized_route",
+        "fundingClass": funding_class,
+        "fallbackAllowed": False,
+        "extraUsageActivated": False,
+        "paygFallback": False,
+    }
+
 
 def load_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
@@ -846,10 +1044,18 @@ def run_sync(
     host_filter: set[str] | None,
 ) -> list[dict[str, Any]]:
     spec = load_spec(repo_root)
+    funding_class = resolve_funding_class(spec)
     if is_placeholder_spec(spec):
         reason = "placeholder registry; add privacy/inference-providers.json to a private overlay"
         return [
-            {"host": host_id, "status": "not-configured", "notes": reason}
+            {
+                "host": host_id,
+                "status": "not-configured",
+                "fundingClass": funding_class,
+                "preserveNativeAuth": True,
+                "autoPaygFallback": False,
+                "notes": reason,
+            }
             for host_id in spec["hosts"]
             if host_id in ADAPTERS and (not host_filter or host_id in host_filter)
         ]
@@ -878,6 +1084,9 @@ def run_sync(
                 continue
             try:
                 res = adapter(spec, user_home, roaming_config, repo_root, apply, key)
+                res.setdefault("fundingClass", funding_class)
+                res.setdefault("preserveNativeAuth", True)
+                res.setdefault("autoPaygFallback", False)
                 results.append(res)
             except Exception as exc:
                 results.append({"host": host_id, "status": "error", "error": str(exc)})
@@ -896,9 +1105,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--user-profile", default=str(Path.home()))
     parser.add_argument("--roaming-config", default="")
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--audit-env", action="store_true", help="Report redacted env-scope inventory and funding policy")
     parser.add_argument("--host", action="append", default=[])
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+
+    if args.audit_env:
+        spec = load_spec(Path(args.repo_root))
+        payload = {
+            "fundingClass": resolve_funding_class(spec),
+            "allowedFundingClasses": list(FUNDING_CLASSES),
+            "autoPaygFallback": False,
+            "precedence": list(ENV_PRECEDENCE_ORDER),
+            "inventory": audit_env_inventory(
+                (*ESTABLISHED_GO_ENV_NAMES, spec["provider"]["credentialEnv"]),
+                process_env=dict(os.environ),
+            ),
+        }
+        if args.json:
+            print(json.dumps(payload, indent=2))
+        else:
+            for item in payload["inventory"]:
+                print(f"{item['name']:<30} present={item['present']} scope={item['effectiveScope']}")
+        return 0
 
     user_home = Path(args.user_profile)
     roaming = Path(args.roaming_config) if args.roaming_config else (

@@ -121,6 +121,50 @@ try {
     Remove-Item -LiteralPath $fixture -Recurse -Force -Confirm:$false
 }
 
+# --- CORE-364: versioned hook manifest (registry/hooks.json) and deterministic hook hygiene ---
+$hooksManifestPath = Join-Path $repoRoot 'registry/hooks.json'
+Assert-True (Test-Path -LiteralPath $hooksManifestPath -PathType Leaf) 'registry/hooks.json manifest is missing'
+if (Test-Path -LiteralPath $hooksManifestPath -PathType Leaf) {
+    $hooksManifest = Get-Content -LiteralPath $hooksManifestPath -Raw -Encoding utf8 | ConvertFrom-Json
+    Assert-True ($hooksManifest.schemaVersion -eq 1) 'registry/hooks.json schemaVersion must be 1'
+    Assert-True ($hooksManifest.policy.noSessionStartFullRepoScan -eq $true) 'registry/hooks.json must enforce noSessionStartFullRepoScan=true'
+    Assert-True ($hooksManifest.policy.noAutoStartOrScheduledTasks -eq $true) 'registry/hooks.json must enforce noAutoStartOrScheduledTasks=true'
+    Assert-True (@($hooksManifest.hooks).Count -ge 1) 'registry/hooks.json must declare at least one canonical hook'
+    foreach ($hk in @($hooksManifest.hooks)) {
+        foreach ($field in @('id','triggerEvent','canonicalOwner','revision','runtime','launchPath','inputSchema','outputSchema','permissions','sideEffects','timeoutSeconds','recursionAndRetry','failureMode','measuredLatencyMs')) {
+            Assert-True ($null -ne $hk.$field -and "$($hk.$field)".Trim().Length -gt 0) "hook '$($hk.id)' missing required CORE-364 field '$field'"
+        }
+        Assert-True ($hk.sessionStartRepoScan -eq $false) "hook '$($hk.id)' must set sessionStartRepoScan=false"
+        Assert-True (Test-Path -LiteralPath (Join-Path $repoRoot ([string]$hk.launchPath)) -PathType Leaf) "hook '$($hk.id)' launchPath missing: $($hk.launchPath)"
+    }
+}
+
+# Deterministic hook hygiene: Sync-AgentHub.ps1 -Audit must fail when a forbidden
+# opencode-console blocking hook or SessionStart full-repo scan is present in a synthetic profile.
+$hookFixture = Join-Path ([IO.Path]::GetTempPath()) "hook-hygiene-$([guid]::NewGuid().ToString('N'))"
+try {
+    $claudeDir = Join-Path $hookFixture '.claude'
+    $codexDir = Join-Path $hookFixture '.codex'
+    New-Item -ItemType Directory -Path $claudeDir, $codexDir -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $claudeDir 'settings.json'), '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"opencode-console.exe","onFailure":"block"}]}]}}')
+    [IO.File]::WriteAllText((Join-Path $codexDir 'hooks.json'), '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"node check-config-payloads.mjs"}]}]}}')
+    $syncAgentHub = Join-Path $repoRoot 'scripts/Sync-AgentHub.ps1'
+    $hostExe = (Get-Process -Id $PID).Path
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $hookOut = & $hostExe -NoProfile -File $syncAgentHub -Audit -RegistryRoot $repoRoot -UserProfile $hookFixture -QuietOverlayResolution 2>&1 | Out-String
+        $hookExit = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+    Assert-True ($hookExit -ne 0) 'Sync-AgentHub.ps1 -Audit must exit non-zero when forbidden opencode-console or SessionStart scan hooks are present'
+    Assert-True ($hookOut -match 'forbidden opencode-console hook detected') 'Sync-AgentHub.ps1 did not flag forbidden opencode-console hook'
+    Assert-True ($hookOut -match 'SessionStart hook matches disallowed full-repo-scan pattern') 'Sync-AgentHub.ps1 did not flag disallowed SessionStart full-repo-scan hook'
+} finally {
+    Remove-Item -LiteralPath $hookFixture -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
+}
+
 Write-Host "Test-ContextLimits: passed=$script:passed failed=$($script:failed.Count)"
 foreach ($failure in $script:failed) { Write-Host "  FAIL: $failure" }
 if ($script:failed.Count -gt 0) { exit 1 }

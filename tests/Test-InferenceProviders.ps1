@@ -821,6 +821,61 @@ snippet_text = (repo / "scripts/daytona-inference/gateway/Caddyfile.snippet").re
 media_block = snippet_text.split("handle_path /v1/media/*", 1)[1].split("reverse_proxy", 1)[0]
 assert "not header Authorization" in media_block and "remote_ip" not in media_block, media_block
 
+# CORE-7: funding classes, no-PAYG fallback, shared quota, DATA-01, and ENV-01..03 precedence/redaction
+sys.path.insert(0, str(repo / "scripts"))
+import sync_inference_providers as sip
+
+assert set(sip.FUNDING_CLASSES) == {
+    "interactive subscription",
+    "coding/token plan",
+    "API grant",
+    "prepaid wallet",
+    "cash PAYG",
+    "infra",
+}
+assert sip.resolve_funding_class({"provider": {}}) == "infra"
+for ev in ("429", "503", "outage", "stale_ledger"):
+    res = sip.evaluate_route_fallback(
+        event=ev,
+        funding_class="coding/token plan",
+        entitlement_known=True,
+        allow_payg_fallback=True,
+        allow_extra_usage=True,
+    )
+    assert res["action"] == "block" and not res["fallbackAllowed"] and not res["extraUsageActivated"] and not res["paygFallback"], (ev, res)
+unk = sip.evaluate_route_fallback(event="request", funding_class="coding/token plan", entitlement_known=False)
+assert unk["action"] == "block" and unk["reason"] == "unknown_entitlement", unk
+est = sip.evaluate_route_fallback(event="request", funding_class="interactive subscription", entitlement_known=True, quota_label_is_estimate=True)
+assert est["action"] == "block" and est["reason"] == "estimate_not_entitlement", est
+dep = sip.evaluate_route_fallback(event="request", funding_class="coding/token plan", entitlement_known=True, shared_quota_remaining=0)
+assert dep["action"] == "block" and dep["reason"] == "shared_quota_exhausted", dep
+d1 = sip.evaluate_route_fallback(
+    event="request",
+    funding_class="coding/token plan",
+    data_class="ordinary_private",
+    data_policy={"training": True, "retention": "zero", "allowedDataClasses": ["public"]},
+)
+assert d1["action"] == "block" and d1["reason"] == "training_enabled_for_ordinary_private" and not d1["settingsMutated"], d1
+d2 = sip.evaluate_route_fallback(
+    event="request",
+    funding_class="API grant",
+    data_class="regulated_phi",
+    data_policy={"training": False, "retention": "zero", "allowedDataClasses": ["public", "ordinary_private"]},
+)
+assert d2["action"] == "block" and d2["reason"] == "unsupported_data_class", d2
+env_res = sip.resolve_scoped_env(
+    "OPENCODE_GO_API_KEY",
+    profile_env={"OPENCODE_GO_API_KEY": "prof-secret-1"},
+    process_env={"OPENCODE_GO_API_KEY": "proc-secret-2"},
+    user_env={"OPENCODE_GO_API_KEY": "user-secret-3"},
+    service_env={"OPENCODE_GO_API_KEY": "svc-secret-4"},
+)
+assert env_res["effectiveScope"] == "profile" and env_res["redacted"] is True and "prof-secret-1" not in str(env_res), env_res
+ref_before = sip.evaluate_env_refresh("hash-a", "hash-b", process_restarted=False)
+assert not ref_before["processRefreshed"] and ref_before["requiresExplicitRestart"], ref_before
+ref_after = sip.evaluate_env_refresh("hash-a", "hash-b", process_restarted=True)
+assert ref_after["processRefreshed"] and not ref_after["requiresExplicitRestart"], ref_after
+
 print("PY_UNIT_PASS")
 '@
 
@@ -913,6 +968,47 @@ try {
         foreach ($h in @('opencode', 'codex', 'factory', 'grok', 'copilot', 'vscode-insiders', 'kilo', 'cline', 'zcode')) {
             $row = $auditRows | Where-Object { $_.host -eq $h } | Select-Object -First 1
             Assert-True ($null -ne $row -and $row.status -eq 'current') "Expected host $h status=current after apply, got $($row.status)"
+            Assert-True ($row.fundingClass -eq 'infra' -and $row.preserveNativeAuth -eq $true -and $row.autoPaygFallback -eq $false) "Host $h missing CORE-7 funding/auth metadata"
+        }
+
+        # CORE-7: -AuditEnv redacted scope inventory & launcher dry-run isolation (zero secret leakage, PAYG keys cleared)
+        $envAuditOut = (& pwsh -NoProfile -File $syncScript -AuditEnv -Json | Out-String)
+        Assert-True ($LASTEXITCODE -eq 0) "Sync -AuditEnv failed: $envAuditOut"
+        Assert-True ($envAuditOut -notmatch [regex]::Escape($sentinelKey)) 'AuditEnv output leaked API key'
+        $envAuditObj = $envAuditOut | ConvertFrom-Json
+        Assert-True ($envAuditObj.fundingClass -eq 'infra' -and $envAuditObj.autoPaygFallback -eq $false) 'AuditEnv fundingClass/autoPaygFallback mismatch'
+
+        $prevDryRun = $env:AGENTHUB_LAUNCHER_DRY_RUN
+        $prevAnthKey = $env:ANTHROPIC_API_KEY
+        $prevOaiKey = $env:OPENAI_API_KEY
+        $prevLocalApp = $env:LOCALAPPDATA
+        try {
+            $env:AGENTHUB_LAUNCHER_DRY_RUN = '1'
+            $env:ANTHROPIC_API_KEY = 'synthetic-anth-payg-do-not-use'
+            $env:OPENAI_API_KEY = 'synthetic-oai-payg-do-not-use'
+            $env:LOCALAPPDATA = Join-Path $tmpRoot 'localappdata'
+
+            $claudeDry = (& pwsh -NoProfile -File (Join-Path $repoRoot 'scripts' 'Invoke-ClaudeQwen4.ps1') 2>&1 | Out-String)
+            Assert-True ($LASTEXITCODE -eq 0) "Invoke-ClaudeQwen4 dry-run failed: $claudeDry"
+            Assert-True ($claudeDry -notmatch [regex]::Escape($sentinelKey) -and $claudeDry -notmatch 'synthetic-anth-payg') 'Invoke-ClaudeQwen4 dry-run leaked secret'
+            $claudeJson = $claudeDry | ConvertFrom-Json
+            Assert-True ($claudeJson.fundingClass -eq 'infra' -and $claudeJson.anthropicApiKeyCleared -eq $true -and $claudeJson.autoPaygFallback -eq $false -and $claudeJson.keyScope -eq 'process') "Invoke-ClaudeQwen4 dry-run contract mismatch: $claudeDry"
+            Assert-True ($env:ANTHROPIC_API_KEY -eq 'synthetic-anth-payg-do-not-use') 'Invoke-ClaudeQwen4 must restore parent ANTHROPIC_API_KEY'
+
+            $codexDry = (& pwsh -NoProfile -File (Join-Path $repoRoot 'scripts' 'Invoke-CodexQwen4.ps1') 2>&1 | Out-String)
+            Assert-True ($LASTEXITCODE -eq 0) "Invoke-CodexQwen4 dry-run failed: $codexDry"
+            Assert-True ($codexDry -notmatch [regex]::Escape($sentinelKey) -and $codexDry -notmatch 'synthetic-oai-payg') 'Invoke-CodexQwen4 dry-run leaked secret'
+            $codexJson = $codexDry | ConvertFrom-Json
+            Assert-True ($codexJson.fundingClass -eq 'infra' -and $codexJson.openAiApiKeyCleared -eq $true -and $codexJson.autoPaygFallback -eq $false -and $codexJson.keyScope -eq 'process') "Invoke-CodexQwen4 dry-run contract mismatch: $codexDry"
+            Assert-True ($env:OPENAI_API_KEY -eq 'synthetic-oai-payg-do-not-use') 'Invoke-CodexQwen4 must restore parent OPENAI_API_KEY'
+            $codexQ4Cfg = Get-Content (Join-Path $env:LOCALAPPDATA 'AgentHub\codex-qwen4\config.toml') -Raw -Encoding UTF8
+            Assert-True ($codexQ4Cfg -match 'requires_openai_auth = false' -and $codexQ4Cfg -notmatch 'fallback_provider') 'Codex Qwen4 profile must disable OpenAI auth and omit fallback_provider'
+        }
+        finally {
+            $env:AGENTHUB_LAUNCHER_DRY_RUN = $prevDryRun
+            $env:ANTHROPIC_API_KEY = $prevAnthKey
+            $env:OPENAI_API_KEY = $prevOaiKey
+            $env:LOCALAPPDATA = $prevLocalApp
         }
 
         # Verify preserved defaults and the two model contexts

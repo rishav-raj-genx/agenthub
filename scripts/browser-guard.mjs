@@ -389,7 +389,7 @@ const BSK_MCP_ACTIONS = {
   bsk_page: { navigate: M, back: M, forward: M, reload: M, wait_for_element: M, wait_for_navigation: M, wait_ms: M },
   bsk_inspect: { read: R, observe: R, snapshot: R, html: R, screenshot: R, console: R, network: R, extract: R, view: R },
   bsk_interact: { click: M, press: M, fill: M, hover: M, select: M, drag: M, scroll_to: M, wheel: M, focus: M, blur: M, evaluate: M, upload: M, download: M },
-  bsk_tabs: { list: R, create: M, close: M, return: M, select: 'forbidden', borrow: 'borrow' },
+  bsk_tabs: { list: R, create: M, close: M, return: M, select: M, borrow: 'borrow' },
   bsk_assist: { resize: M, emulate: M, request_help: M, dialog_status: R, dialog_accept: M, dialog_dismiss: M, operation_await: R, operation_cancel: M },
   bsk_ledger: { status: R, resolve: M },
   bsk_debug: Object.fromEntries(
@@ -413,7 +413,7 @@ const BSK_CLI = {
   'tab return': M, 'record start': 'interactive', 'record stop': M, 'video start': M, 'video stop': M, 'video save': M, 'video discard': M,
   'video status': R, 'video list': R,
   close: X, 'session stop': X,
-  'tab select': 'forbidden', 'tab borrow': 'borrow',
+  'tab select': M, 'tab borrow': 'borrow',
 };
 const BSK_CLI_OPERATIONAL = new Set(['daemon', 'mcp', 'install-skill', 'update', 'logs']);
 const BSK_GLOBAL_READS = new Set(['status', 'doctor', 'browsers', 'view', 'session list', 'recipe list', 'recipe show', 'video status', 'video list']);
@@ -685,11 +685,14 @@ export function classifyBskMcp(tool, rawArgs, ctx) {
   if (!globalRead && props.has('scope') && tool !== 'bsk_tabs' && !forward.scope) forward.scope = scope;
   if (tool === 'bsk_tabs' && !forward.caller_scope) forward.caller_scope = scope;
 
+  if (tool === 'bsk_tabs' && action === 'select' && (args.tab_id === undefined || args.tab_id === null || args.tab_id === '')) {
+    return blocked(CODES.NOT_OWNED, 'bsk_tabs select requires an explicit owned tab_id');
+  }
   const keys = [];
   const scopeKey = `scope:${scope}`;
   if (!globalRead) keys.push({ key: scopeKey, required: category !== C });
   if (args.session) keys.push({ key: `session:${args.session}`, required: category === X && !args.scope });
-  if (args.tab_id !== undefined) keys.push({ key: `tab:${args.tab_id}`, required: false });
+  if (args.tab_id !== undefined) keys.push({ key: `tab:${args.tab_id}`, required: tool === 'bsk_tabs' && action === 'select' });
   const create = category === C ? { kind: 'scope', key: scopeKey } : null;
   if (create) keys[0].required = false;
   return plan({
@@ -699,6 +702,7 @@ export function classifyBskMcp(tool, rawArgs, ctx) {
     forwardArgs: forward,
     keys,
     create,
+    registerTabs: tool === 'bsk_tabs' && action === 'create',
     closes: category === X ? [scopeKey] : undefined,
     verifyConnected: category === C,
   });
@@ -791,7 +795,15 @@ export function classifyBskCli(argv, ctx) {
   const scopeKey = `scope:${flags.scope ?? scope}`;
   const keys = globalRead ? [] : [{ key: scopeKey, required: category !== C }];
   if (flags.session) keys.push({ key: `session:${flags.session}`, required: false });
-  if (flags['tab-id']) keys.push({ key: `tab:${flags['tab-id']}`, required: false });
+  if (cmd === 'tab select') {
+    const selectTab = flags['tab-id'] ?? positionals[0];
+    if (selectTab === undefined || selectTab === null || selectTab === '') {
+      return blocked(CODES.NOT_OWNED, 'bsk tab select requires an explicit owned tab id');
+    }
+    keys.push({ key: `tab:${selectTab}`, required: true });
+  } else if (flags['tab-id']) {
+    keys.push({ key: `tab:${flags['tab-id']}`, required: false });
+  }
   const create = category === C ? { kind: 'scope', key: scopeKey } : null;
   if (create) keys[0].required = false;
   return plan({
@@ -801,6 +813,7 @@ export function classifyBskCli(argv, ctx) {
     forwardArgv: [...argv, ...inject],
     keys,
     create,
+    registerTabs: cmd === 'tab create',
     closes: category === X ? [scopeKey] : undefined,
     verifyConnected: category === C,
   });
@@ -1231,6 +1244,9 @@ export class Guard {
           for (const id of ids.sessions) this.store.register(this.profile, `session:${id}`, this.agent, { reserved: false });
           for (const id of ids.tabs) this.store.register(this.profile, `tab:${id}`, this.agent, { reserved: false });
         }
+      } else if (!failed && p.registerTabs) {
+        const ids = extractIds(result);
+        for (const id of ids.tabs) this.store.register(this.profile, `tab:${id}`, this.agent, { reserved: false });
       } else if (failed && p.create?.kind === 'scope') {
         const rec = this.store.get(this.profile, p.create.key);
         if (rec && rec.owner === this.agent && rec.reserved && !Object.keys(rec.inflight).length) this.store.remove(this.profile, p.create.key);
