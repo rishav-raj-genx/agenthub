@@ -510,7 +510,7 @@
         "browser-operate",
         "browser-verify"
       ],
-      "contentHash": "233CA95435C7AF4D0AB9762837543FE8B72912AE4FCBAD3540D8936CFD372BC0",
+      "contentHash": "DAB256E5F2B2B72244EE4A1FC2101AE3A9AD2689B1E09B9A88CD8FA3B79147E3",
       "hashBasis": "packages/browser-workflows",
       "status": "active-canonical",
       "hostMappings": [

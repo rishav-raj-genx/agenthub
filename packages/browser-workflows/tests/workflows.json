@@ -9,7 +9,7 @@
       "evidence": [
         "scripts/start-session.mjs",
         "--no-focus",
-        "Never fall back to the only connected personal browser",
+        "Never fall back to an unrelated connected browser",
         "Give each concurrent task its own session and tabs",
         "End only your session"
       ]

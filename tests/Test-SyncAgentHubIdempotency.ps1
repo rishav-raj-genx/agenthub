@@ -371,6 +371,175 @@ function Test-ValidateAloneDoesNotWrite {
     }
 }
 
+# --- Behavior 6: unmanaged host settings and native OAuth fields survive
+# -Apply intact, and a no-op second -Apply does not rewrite unchanged files. ---
+function Test-PreservesUnmanagedSettingsAndOAuth {
+    $fixtureRoot = Join-Path $env:AGENTHUB_TEST_SCRATCH ("agenthub-unmanaged-repo-" + [guid]::NewGuid())
+    $fixtureProfile = Join-Path $env:AGENTHUB_TEST_SCRATCH ("agenthub-unmanaged-profile-" + [guid]::NewGuid())
+    $registryDir = Join-Path $fixtureRoot 'registry'
+    $claudePath = Join-Path $fixtureProfile '.claude.json'
+    $codexPath = Join-Path $fixtureProfile '.codex\config.toml'
+    $priorOverlay = $env:AGENTHUB_OVERLAY
+    New-Item -ItemType Directory -Path $registryDir, (Split-Path -Parent $codexPath) -Force | Out-Null
+    try {
+        $env:AGENTHUB_OVERLAY = 'off'
+        @{
+            schemaVersion = 2
+            activeAgents = @(
+                @{ id = 'claude'; name = 'Fixture Claude'; status = 'active'; nativePaths = @{ mcpUser = $claudePath } }
+                @{ id = 'codex'; name = 'Fixture Codex'; status = 'active'; nativePaths = @{ config = $codexPath } }
+            )
+            inactiveAgents = @()
+        } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $registryDir 'agents.json') -Encoding UTF8 -NoNewline
+
+        @{
+            schemaVersion = 6
+            mcpServers = @(
+                @{ id = 'sample-server'; transport = 'stdio'; command = 'sample.exe'; args = @('--flag') }
+            )
+            retiredMcpIds = @('repowise', 'cua-driver')
+        } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $registryDir 'mcps.json') -Encoding UTF8 -NoNewline
+
+        @{
+            schemaVersion = 2
+            capabilities = @(
+                @{ id = 'fixture-cap'; owner = 'test'; capabilityType = 'skills'; canonicalSource = 'packages/does-not-exist' }
+            )
+        } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $registryDir 'capabilities.json') -Encoding UTF8 -NoNewline
+
+        $claudeSeed = @{
+            oauthAccount = @{ accountUuid = 'synthetic-oauth-uuid'; emailAddress = 'user@example.com' }
+            userTheme = 'dark'
+            mcpServers = @{
+                repowise = @{ type = 'stdio'; command = 'old-repowise.exe'; args = @() }
+                'cua-driver' = @{ type = 'stdio'; command = 'old-cua.exe'; args = @() }
+            }
+        } | ConvertTo-Json -Depth 10
+        [IO.File]::WriteAllText($claudePath, $claudeSeed, [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText($codexPath, "model = 'gpt-synthetic'`n[features]`nhooks = false`n`n[mcp_servers.cua-driver]`ncommand = 'old-cua.exe'`nargs = []`n", [Text.UTF8Encoding]::new($false))
+
+        $args = @('-Apply', '-RegistryRoot', $fixtureRoot, '-UserProfile', $fixtureProfile)
+        $first = Invoke-SyncAgentHub -ExtraArgs $args
+        if ($first.ExitCode -ne 0) {
+            return @{ Passed = $false; Detail = "first -Apply failed: $($first.Output)" }
+        }
+        $claudeAfter = Get-Content -LiteralPath $claudePath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($claudeAfter.oauthAccount.accountUuid -ne 'synthetic-oauth-uuid' -or $claudeAfter.userTheme -ne 'dark') {
+            return @{ Passed = $false; Detail = 'Claude unmanaged oauthAccount or userTheme was lost' }
+        }
+        if ($claudeAfter.mcpServers.PSObject.Properties['repowise'] -or $claudeAfter.mcpServers.PSObject.Properties['cua-driver']) {
+            return @{ Passed = $false; Detail = 'retired MCPs (repowise/cua-driver) were not removed from Claude config' }
+        }
+        $codexAfter = Get-Content -LiteralPath $codexPath -Raw -Encoding UTF8
+        if ($codexAfter -notmatch "model = 'gpt-synthetic'" -or $codexAfter -notmatch 'hooks = false') {
+            return @{ Passed = $false; Detail = 'Codex unmanaged model/features sections were lost' }
+        }
+        if ($codexAfter -match '\[mcp_servers\.cua-driver\]') {
+            return @{ Passed = $false; Detail = 'retired MCP cua-driver was not removed from Codex config' }
+        }
+        $claudeBytes1 = [IO.File]::ReadAllBytes($claudePath)
+        $codexBytes1 = [IO.File]::ReadAllBytes($codexPath)
+        $second = Invoke-SyncAgentHub -ExtraArgs $args
+        if ($second.ExitCode -ne 0) {
+            return @{ Passed = $false; Detail = "second -Apply failed: $($second.Output)" }
+        }
+        if (-not [Linq.Enumerable]::SequenceEqual([byte[]]$claudeBytes1, [byte[]][IO.File]::ReadAllBytes($claudePath)) -or
+            -not [Linq.Enumerable]::SequenceEqual([byte[]]$codexBytes1, [byte[]][IO.File]::ReadAllBytes($codexPath))) {
+            return @{ Passed = $false; Detail = 'second no-op -Apply changed file bytes' }
+        }
+        return @{ Passed = $true; Detail = $null }
+    } finally {
+        if ($null -eq $priorOverlay) { Remove-Item Env:AGENTHUB_OVERLAY -ErrorAction SilentlyContinue }
+        else { $env:AGENTHUB_OVERLAY = $priorOverlay }
+        Remove-Item -LiteralPath $fixtureRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $fixtureProfile -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# --- Behavior 7: -Audit preview lists exact target files and owned sections
+# without mutating host files, and detects opencode-console blocking hooks. ---
+function Test-AuditPreviewAndHookDetection {
+    $fixture = New-ReportingFixture
+    $priorOverlay = $env:AGENTHUB_OVERLAY
+    try {
+        $env:AGENTHUB_OVERLAY = 'off'
+        $claudeSettings = Join-Path $fixture.Profile '.claude\settings.json'
+        $codexHooks = Join-Path $fixture.Profile '.codex\hooks.json'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $claudeSettings), (Split-Path -Parent $codexHooks) -Force | Out-Null
+        $claudeHookRaw = '{"hooks":{"PreToolUse":[{"command":"opencode-console.exe","onFailure":"block"}]}}'
+        $codexHookRaw = '{"hooks":{"SessionStart":[{"command":"opencode-console.exe"}]}}'
+        [IO.File]::WriteAllText($claudeSettings, $claudeHookRaw, [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText($codexHooks, $codexHookRaw, [Text.UTF8Encoding]::new($false))
+
+        $auditRun = Invoke-SyncAgentHub -ExtraArgs @('-Audit', '-RegistryRoot', $fixture.Root, '-UserProfile', $fixture.Profile)
+        if ($auditRun.ExitCode -ne 0) {
+            return @{ Passed = $false; Detail = "-Audit failed: $($auditRun.Output)" }
+        }
+        if ($auditRun.Output -notmatch 'preview: .+config\.toml \[section=\[mcp_servers\.\*\]\]' -or
+            $auditRun.Output -notmatch 'preview: .+factory-mcp\.json \[section=mcpServers\]') {
+            return @{ Passed = $false; Detail = "-Audit preview did not list exact files and owned sections. Output: $($auditRun.Output)" }
+        }
+        if ($auditRun.Output -notmatch 'WARN: opencode-console hook detected in .+settings\.json \(blocking=True\)' -or
+            $auditRun.Output -notmatch 'WARN: opencode-console hook detected in .+hooks\.json \(blocking=False\)') {
+            return @{ Passed = $false; Detail = "-Audit did not detect opencode-console hooks. Output: $($auditRun.Output)" }
+        }
+        if ([IO.File]::ReadAllText($claudeSettings) -cne $claudeHookRaw -or [IO.File]::ReadAllText($codexHooks) -cne $codexHookRaw) {
+            return @{ Passed = $false; Detail = '-Audit mutated unmanaged hook config files' }
+        }
+        return @{ Passed = $true; Detail = $null }
+    } finally {
+        if ($null -eq $priorOverlay) { Remove-Item Env:AGENTHUB_OVERLAY -ErrorAction SilentlyContinue }
+        else { $env:AGENTHUB_OVERLAY = $priorOverlay }
+        Remove-ReportingFixture -Fixture $fixture
+    }
+}
+
+# --- Behavior 8: unknown schemaVersion in overlay.json or registry fails
+# loudly BEFORE creating state directories or mutating any host config. ---
+function Test-UnknownSchemaVersionFailsBeforeMutation {
+    $fixture = New-ReportingFixture
+    $badOverlay = Join-Path $env:AGENTHUB_TEST_SCRATCH ("agenthub-badschema-overlay-" + [guid]::NewGuid())
+    $priorOverlay = $env:AGENTHUB_OVERLAY
+    try {
+        New-Item -ItemType Directory -Path $badOverlay -Force | Out-Null
+        '{"schemaVersion":99,"id":"bad","enabledCapabilityIds":[]}' | Set-Content -LiteralPath (Join-Path $badOverlay 'overlay.json') -Encoding UTF8 -NoNewline
+        $codexConfig = Join-Path $fixture.Profile 'config.toml'
+        $before = [IO.File]::ReadAllBytes($codexConfig)
+
+        $env:AGENTHUB_OVERLAY = $badOverlay
+        $run = Invoke-SyncAgentHub -ExtraArgs $fixture.Args
+        if ($run.ExitCode -eq 0) {
+            return @{ Passed = $false; Detail = 'unknown overlay schemaVersion=99 exited 0' }
+        }
+        if ($run.Output -notmatch 'Unsupported schemaVersion') {
+            return @{ Passed = $false; Detail = "unknown overlay schemaVersion did not explain why it failed: $($run.Output)" }
+        }
+        if (-not [Linq.Enumerable]::SequenceEqual([byte[]]$before, [byte[]][IO.File]::ReadAllBytes($codexConfig))) {
+            return @{ Passed = $false; Detail = 'host config was mutated despite unknown overlay schemaVersion' }
+        }
+        if (Test-Path -LiteralPath (Split-Path -Parent $fixture.DriftPath)) {
+            return @{ Passed = $false; Detail = 'state directory was created before overlay schemaVersion failure' }
+        }
+
+        # Also test unknown registry schemaVersion with overlay off.
+        $env:AGENTHUB_OVERLAY = 'off'
+        '{"schemaVersion":999,"mcpServers":[{"id":"s","transport":"stdio","command":"s.exe","args":[]}]}' | Set-Content -LiteralPath (Join-Path $fixture.Root 'registry\mcps.json') -Encoding UTF8 -NoNewline
+        $regRun = Invoke-SyncAgentHub -ExtraArgs $fixture.Args
+        if ($regRun.ExitCode -eq 0 -or $regRun.Output -notmatch 'Unsupported schemaVersion') {
+            return @{ Passed = $false; Detail = "unknown registry schemaVersion=999 did not fail loudly: $($regRun.Output)" }
+        }
+        if (-not [Linq.Enumerable]::SequenceEqual([byte[]]$before, [byte[]][IO.File]::ReadAllBytes($codexConfig))) {
+            return @{ Passed = $false; Detail = 'host config was mutated despite unknown registry schemaVersion' }
+        }
+        return @{ Passed = $true; Detail = $null }
+    } finally {
+        if ($null -eq $priorOverlay) { Remove-Item Env:AGENTHUB_OVERLAY -ErrorAction SilentlyContinue }
+        else { $env:AGENTHUB_OVERLAY = $priorOverlay }
+        Remove-Item -LiteralPath $badOverlay -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-ReportingFixture -Fixture $fixture
+    }
+}
+
 $r1 = Test-SecondApplyMakesNoFurtherChanges
 Report 'second consecutive -Apply -Prune against the same synthetic host makes no further byte changes' $r1.Passed $r1.Detail
 
@@ -386,7 +555,16 @@ Report 'Codex remote MCP sync writes env_http_headers without resolving the secr
 $r5 = Test-ValidateAloneDoesNotWrite
 Report '-Validate without -Apply leaves host config bytes unchanged and reports no writes' $r5.Passed $r5.Detail
 
-$reported = 5
+$r6 = Test-PreservesUnmanagedSettingsAndOAuth
+Report 'unmanaged settings and OAuth fields survive -Apply, retired MCPs stay pruned, and no-op second apply is byte-identical' $r6.Passed $r6.Detail
+
+$r7 = Test-AuditPreviewAndHookDetection
+Report '-Audit preview lists exact target files and owned sections and detects opencode-console blocking hooks' $r7.Passed $r7.Detail
+
+$r8 = Test-UnknownSchemaVersionFailsBeforeMutation
+Report 'unknown schemaVersion in overlay.json or registry fails loudly before any state or host mutation' $r8.Passed $r8.Detail
+
+$reported = 8
 if ($failures.Count -gt 0) {
     Write-Host "RESULT: $($failures.Count) failed, $($reported - $failures.Count) passed" -ForegroundColor Red
     exit 1
