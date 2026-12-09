@@ -100,8 +100,10 @@ foreach ($rule in $generic) {
 
 # The tracked policy files are the highest-risk surface: they are compiled
 # verbatim into every host and carry no owner identity or personal paths.
+# Generic vendor env var names (OPENAI_API_KEY, etc.) are explicitly allowed;
+# owner-specific identifiers are enforced via the private overlay denylist.
 $policyFiles = @('global-agent-policy.md', 'policy-core.md')
-$policyPattern = 'Sarosh|OneDrive|[A-Z]:\\Users\\|D:\\Local-AI|C:\\Repos\\|\bOwner voice\b|OPENAI_API_KEY'
+$policyPattern = 'OneDrive|[A-Z]:\\Users\\|[A-Z]:\\Local-AI|[A-Z]:\\Repos\\|\bOwner voice\b|PRIVATE_OWNER_MARKER'
 $policyHits = @()
 foreach ($name in $policyFiles) {
     $match = $files | Where-Object { $_.Relative -eq $name }
@@ -109,6 +111,35 @@ foreach ($name in $policyFiles) {
     if ($match.Text -match $policyPattern) { $policyHits += "$name ($($Matches[0]))" }
 }
 Report 'tracked policy files carry no owner identity, personal paths, or owner-voice rules' ($policyHits.Count -eq 0) "found in: $($policyHits -join ', ')"
+
+# Anti-vacuous synthetic self-tests: prove the privacy gate rejects synthetic
+# private markers while allowing generic vendor environment variable names and
+# example-domain fixtures.
+$syntheticRejectCases = @(
+    @{ Label = 'synthetic owner-confirmed tag'; Text = 'claim: OWNER_CONFIRMED'; Pattern = $generic[0].Pattern }
+    @{ Label = 'synthetic non-example email'; Text = 'contact: alice@contoso-private.io'; Pattern = $generic[4].Pattern }
+    @{ Label = 'synthetic US phone'; Text = 'call 555-867-5309 for details'; Pattern = $generic[3].Pattern }
+    @{ Label = 'synthetic credential token'; Text = ('token: ' + 'sk-' + 'SyntheticFixtureSecret1234567890abcd'); Pattern = $generic[5].Pattern }
+    @{ Label = 'synthetic personal path in policy'; Text = 'path: C:\Users\SyntheticUser\docs'; Pattern = $policyPattern }
+    @{ Label = 'synthetic inference hostname'; Text = 'url: https://inference.internal-tenant.org/v1'; Pattern = $generic[6].Pattern }
+)
+$missedSynthetic = @()
+foreach ($case in $syntheticRejectCases) {
+    if (-not [regex]::IsMatch($case.Text, $case.Pattern, [Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
+        $missedSynthetic += $case.Label
+    }
+}
+Report 'synthetic self-test: privacy gate rejects synthetic private markers' ($missedSynthetic.Count -eq 0) "missed: $($missedSynthetic -join ', ')"
+
+$allowedGenericText = "Use OPENAI_API_KEY, ANTHROPIC_API_KEY, EXA_API_KEY, `${env:OPENAI_API_KEY}, and user@example.com for public synthetic tests."
+$falsePositiveRules = @()
+foreach ($rule in $generic) {
+    if ([regex]::IsMatch($allowedGenericText, $rule.Pattern, [Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
+        $falsePositiveRules += $rule.Name
+    }
+}
+if ($allowedGenericText -match $policyPattern) { $falsePositiveRules += 'policyPattern' }
+Report 'synthetic self-test: generic vendor env var names and example emails are allowed' ($falsePositiveRules.Count -eq 0) "false positives: $($falsePositiveRules -join ', ')"
 
 # Stranger-facing prose must read as a product, not as a maintainer's private
 # operations log: no dated maintainer-direction tags and no internal tracker IDs.

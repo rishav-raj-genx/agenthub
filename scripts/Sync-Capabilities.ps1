@@ -56,6 +56,7 @@ $agentHubRuntimeRoot = Join-AgentHubPlatformPath -Platform (Get-AgentHubPlatform
 $runtimeRoot = Join-Path $agentHubRuntimeRoot 'sync'
 $statePath = Join-Path $runtimeRoot 'managed-skills.json'
 $capabilities = Get-Content (Join-Path $root 'registry\capabilities.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+Assert-AgentHubSchemaVersion -Document $capabilities -DocumentName 'registry/capabilities.json' -SupportedVersions @(1, 2) -AllowMissing
 # Policy: deploy plugins only. Loose skills are not copied
 # into host skill libraries, and -Apply -Prune removes the copies already there,
 # including unmanaged ones. Installer-verified third-party skills stay in
@@ -66,6 +67,7 @@ if ($capabilities.PSObject.Properties.Name -contains 'deployLooseSkills') {
   $script:deployLooseSkills = [System.Convert]::ToBoolean($capabilities.deployLooseSkills)
 }
 $agentsDocument = Get-Content (Join-Path $root 'registry\agents.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+Assert-AgentHubSchemaVersion -Document $agentsDocument -DocumentName 'registry/agents.json' -SupportedVersions @(1, 2) -AllowMissing
 Use-AgentHubPlatformPaths -AgentsDocument $agentsDocument -Platform $requestedPlatform | Out-Null
 $script:skillPathBinding = New-AgentHubPathBindingContext -TargetUserProfile $UserProfile -InvokingUserProfile $realProfile -RegistryUserProfile (Get-AgentHubRecordedUserProfile $agentsDocument) -Platform $requestedPlatform
 $overlayRoot = Get-AgentHubOverlayRoot -RepositoryRoot $root -ReportPrimaryCheckout:(-not $QuietOverlayResolution)

@@ -30,6 +30,10 @@ $overlay = Get-AgentHubOverlayRoot -RepositoryRoot $root
 $agents = Get-Content (Join-Path $root 'registry/agents.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $capabilities = Get-Content (Join-Path $root 'registry/capabilities.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $mcpRegistry = Get-Content (Join-Path $root 'registry/mcps.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+Assert-AgentHubSchemaVersion -Document $agents -DocumentName 'registry/agents.json' -SupportedVersions @(1, 2) -AllowMissing
+Assert-AgentHubSchemaVersion -Document $capabilities -DocumentName 'registry/capabilities.json' -SupportedVersions @(1, 2) -AllowMissing
+Assert-AgentHubSchemaVersion -Document $mcpRegistry -DocumentName 'registry/mcps.json' -SupportedVersions @(1, 2, 3, 4, 5, 6) -AllowMissing
+if ($overlay) { $null = Get-AgentHubOverlayManifest -OverlayRoot $overlay }
 $hostCatalog = @{}
 foreach ($agent in $agents.activeAgents) {
     if (Test-AgentHubHostSyncEnabled -Agent $agent) { $hostCatalog[$agent.id] = $agent }
