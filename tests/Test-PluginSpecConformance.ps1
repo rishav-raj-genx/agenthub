@@ -70,7 +70,8 @@ Report 'no skill tree exists outside a plugin package' ($straySkills.Count -eq 0
     "Found: $($straySkills.FullName -join ', ')"
 
 # --- 1b + 3. registry rows are plugin-carried, and the plugin really ships them
-$mcps = Get-Content -LiteralPath (Join-Path $repoRoot 'registry/mcps.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+. (Join-Path $repoRoot 'scripts/lib/RegistryOverlay.ps1')
+$mcps = Read-AgentHubRegistryDocument -RepositoryRoot $repoRoot -Name 'mcps.json'
 $packageDirs = Get-PackageDirs
 $packageNames = @($packageDirs | ForEach-Object Name)
 $shippedServers = @{}

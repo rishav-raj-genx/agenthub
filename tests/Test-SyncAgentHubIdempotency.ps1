@@ -57,7 +57,10 @@ function Invoke-SyncAgentHub {
     $previousEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        $output = & $hostExe @allArgs 2>&1 | Out-String
+        $previousOverlay = $env:AGENTHUB_OVERLAY
+        # Synthetic fixture root: an owner overlay must not add rows to it.
+        $env:AGENTHUB_OVERLAY = ''
+        try { $output = & $hostExe @allArgs 2>&1 | Out-String } finally { $env:AGENTHUB_OVERLAY = $previousOverlay }
     } finally {
         $ErrorActionPreference = $previousEap
     }
