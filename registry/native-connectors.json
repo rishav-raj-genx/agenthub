@@ -9,7 +9,7 @@
       "{userHome}/.codex/plugins/cache"
     ],
     "policy": "Installed native connectors and plugin-owned MCPs suppress generated direct duplicates. Shared-remote MCPs may be persisted across hosts because they create no local server process. On-demand-local MCPs are removed from host configuration unless lifecyclePolicy.persistedOnDemandLocalMcpIds records a reviewed exception -- and note that 'on-demand' names an intent, not a mechanism: a host starts every stdio server named in its config at session start, so there is no lazy path for a persisted stdio entry. Skills-only plugins must not declare MCP servers owned by registry/mcps.json. Package-cache presence alone is not activation proof; only observed installed/runtime-owned surfaces are classified as owners.",
-    "retiredExceptionNote": "This policy previously ended the exception sentence with: 'The appium-mobile exception may persist its provider registration but never starts the VM or emulators.' That was false, and it is the sentence that licensed the leak -- appium-mobile was measured on 2026-08-19 holding 15 node processes totalling 2,017 MB at rest, 48-239 MB each and climbing, with no mobile work in progress. Registering a stdio server in a host config IS starting it. appium-mobile was removed from persistedOnDemandLocalMcpIds and gated behind `claude plugin enable ah-mobile-development@agenthub`; see lifecyclePolicy.appiumActivationRoute. Kept here rather than deleted because the wording, not the entry, was the failure mode."
+    "retiredExceptionNote": "This policy previously ended the exception sentence with: 'The mobile MCP exception may persist its provider registration but never starts the VM or emulators.' That was false, and it is the sentence that licensed the leak -- the mobile MCP server was measured on 2026-08-19 holding 15 node processes totalling 2,017 MB at rest, 48-239 MB each and climbing, with no mobile work in progress. Registering a stdio server in a host config IS starting it. the mobile MCP server was removed from persistedOnDemandLocalMcpIds and gated behind `claude plugin enable` on the private mobile plugin; see lifecyclePolicy.appiumActivationRoute. Kept here rather than deleted because the wording, not the entry, was the failure mode."
   },
   "hostPrivateExtensionPolicy": {
     "hosts": [
@@ -28,7 +28,6 @@
     "defaultHostConfiguration": "shared-remote-only-persisted",
     "sharedRemoteTransport": "http",
     "onDemandLocalMcpIds": [
-      "appium-mobile",
       "playwright",
       "linkedin"
     ],
@@ -37,15 +36,13 @@
       "node_repl"
     ],
     "localFanoutPolicy": "persist-only-reviewed-lightweight-provider-exceptions",
-    "hostConfiguredLocalFanoutPolicy": "No on-demand-local stdio MCP is persisted in host config. Measured 2026-09-07: persisted playwright alone held 6 leaf processes (~201 MB) plus npx/mise wrappers (~598 MB) across Codex and Grok with no browser work in those sessions. A stdio server named in a host config is started at session start. Playwright ships only in the browser-toolkit plugin .mcp.json for hosts without a native browser pane; enable it when needed, disable when done. Codex, Cursor and Claude use their native browser surface. Chrome DevTools MCP is retired and must not be registered. Same gate as appiumActivationRoute for mobile-development.",
+    "hostConfiguredLocalFanoutPolicy": "No on-demand-local stdio MCP is persisted in host config. Measured 2026-09-07: persisted playwright alone held 6 leaf processes (~201 MB) plus npx/mise wrappers (~598 MB) across Codex and Grok with no browser work in those sessions. A stdio server named in a host config is started at session start. Playwright ships only in the browser-toolkit plugin .mcp.json for hosts without a native browser pane; enable it when needed, disable when done. Codex, Cursor and Claude use their native browser surface. Chrome DevTools MCP is retired and must not be registered. Same gate as appiumActivationRoute for the mobile plugin.",
     "localActivationOwnerPolicy": "plugin-skill-or-reviewed-shared-gateway",
     "heldProviderPolicy": "configuration-may-converge-without-launching-or-probing-the-provider",
     "onDemandLocalCoverage": {
       "reconciledOn": "2026-09-17",
       "why": "generatedAt is bumped by this reconciliation, so it would otherwise read as a claim that onDemandLocalMcpIds covers every on-demand-local server in registry/mcps.json as of today. It does not. This block is what keeps the bumped date from overclaiming, and it is the record that the gap was seen rather than missed.",
-      "added": {
-        "appium-mobile": "Registered 2026-08-10 with activationMode on-demand-local; ownership is now consolidated under capability mobile-development. It is an on-demand-desktop stdio process started by its owning capability, so this policy governs it on the same terms as other gated local providers."
-      },
+      "added": {},
       "notAdded": {
         "railway": "Removed from registry/mcps.json on 2026-11-06 by maintainer decision, including ah-railway and the official Railway plugins. It was on-demand-local stdio from 2026-08-19 to 2026-08-20, then the remote https://mcp.railway.com. Do not register it again and do not spawn railway mcp.",
         "firecrawl": "Owner removed the package, vendor plugins, skills and MCP registrations on 2026-11-06. Do not reinstall without a new request.",
@@ -58,8 +55,8 @@
       }
     },
     "persistedOnDemandLocalMcpIdsNote": "Emptied 2026-09-07. The playwright exception is withdrawn: live inventory showed session-start fan-out (Grok config.toml plus Codex plugin copies) with no lazy path. Default remains: do not write on-demand-local stdio servers into host configs. The list stays empty.",
-    "onDemandLocalMcpIdsNote": "Refreshed 2026-10-24. Chrome DevTools MCP is retired; do not register it. playwright is --extension attach for hosts without a native browser pane, plugin-gated and never persisted. the AgentHub slack bridge was retired with the slack capability on 2026-10-30 by maintainer decision. RepoWise was retired on 2026-11-13 and is registered nowhere. appium-mobile and linkedin stay on-demand-local and unpersisted.",
-    "appiumActivationRoute": "Keep the native mobile-development plugin enabled on Claude, Codex, Cursor and Grok. Its MCP servers launch automatically when the host opens their plugin connections. If missing or disabled, restore it with `claude plugin enable ah-mobile-development@agenthub`, `codex plugin add ah-mobile-development@agenthub`, Cursor Customize > Plugins or Grok's native plugin install, then open a new task. Product eligibility remains solely in registry/mobile-scope.json.",
+    "onDemandLocalMcpIdsNote": "Refreshed 2026-10-24. Chrome DevTools MCP is retired; do not register it. playwright is --extension attach for hosts without a native browser pane, plugin-gated and never persisted. the AgentHub slack bridge was retired with the slack capability on 2026-10-30 by maintainer decision. RepoWise was retired on 2026-11-13 and is registered nowhere. the mobile MCP server and linkedin stay on-demand-local and unpersisted.",
+    "appiumActivationRoute": "The mobile plugin comes from the private overlay marketplace. Keep it enabled on Claude, Codex, Cursor and Grok. Its MCP servers launch automatically when the host opens their plugin connections. If it is missing or disabled, restore it from that marketplace with the host's native plugin command (`claude plugin enable`, `codex plugin add`, Cursor Customize > Plugins or Grok's native plugin install), then open a new task. Product eligibility remains solely in registry/mobile-scope.json.",
     "browserActivationRoute": "Use the host native browser where it provides task-scoped control. For AgentHub BrowserSkill work use the Browser Workflows launcher on a dedicated automation profile. Use an isolated capture session for unattended QA and Media Studio timed pointer receipts. Playwright MCP and Chrome DevTools MCP are retired AgentHub registrations; vendor-hosted browser tools retain their own lifecycle.",
     "optInDisabledLocalMcpIds": [],
     "optInDisabledLocalMcpIdsNote": "On-demand-local stdio servers that hosts with an enabled=false switch may write into config without starting them. OpenCode is the verified writer (opencode.ai/docs/mcp-servers). Claude/Codex/Grok still suppress these from host MCP config and use plugin enable/disable instead. A host without an enabled=false switch must not be added here.",
@@ -108,7 +105,7 @@
         "authorizedOn": "2026-08-04",
         "authorization": "Owner instruction, verbatim: 'I feel comfortable getting rid of tavily as they have very low allowance and we have alternate liek exa, brave and firecrawl already?' and 'remove Atlassian, Asana, Slack and Figma as well'.",
         "fleetSideStatus": "complete",
-        "fleetSideEvidence": "None of the five is registered in registry/mcps.json, which declares twelve servers as of 2026-08-20 (appium-mobile, brave-search, context7, descript, exa, firecrawl, github, linear, notion, playwright, railway, repowise-workspace), and none appears in any host exposure list in this file. The fleet-side removal the owner asked for is done; what remains is outside the fleet. This sentence said 'nine servers' in the present tense until 2026-08-20, when it had been false for some time -- unlike the counts under measuredOn/blockerVerifiedOn below, which are dated observations and correctly still read nine and fifteen for 2026-08-05.",
+        "fleetSideEvidence": "None of the five is registered in registry/mcps.json, which declares twelve servers as of 2026-08-20 (a mobile MCP, brave-search, context7, descript, exa, firecrawl, github, linear, notion, playwright, railway, repowise-workspace), and none appears in any host exposure list in this file. The fleet-side removal the owner asked for is done; what remains is outside the fleet. This sentence said 'nine servers' in the present tense until 2026-08-20, when it had been false for some time -- unlike the counts under measuredOn/blockerVerifiedOn below, which are dated observations and correctly still read nine and fifteen for 2026-08-05.",
         "agentHubCanPerform": true,
         "blockedBy": "RESOLVED 2026-08-05. Retained for the record: no authenticated browser surface reached claude.ai account settings from this machine, and entering credentials to obtain one was prohibited. The owner authenticating the session themselves was the route through, and it was available the whole time -- worth remembering next time a limit looks absolute, because 'AgentHub cannot authenticate' was true while 'this can never be done from here' was not.",
         "blockerVerifiedOn": "2026-08-05",
@@ -300,8 +297,6 @@
       "providerHeld": false,
       "exposures": {
         "plugin-owned": [
-          "assemblyai",
-          "assemblyai-docs",
           "descript",
           "linear",
           "notion",
@@ -316,7 +311,6 @@
           "github"
         ],
         "local-only": [
-          "appium-mobile"
         ]
       },
       "evidence": [
@@ -332,9 +326,6 @@
       "providerHeld": false,
       "exposures": {
         "plugin-owned": [
-          "assemblyai",
-          "assemblyai-docs",
-          "appium-mobile",
           "github",
           "linkedin"
         ],
@@ -1343,7 +1334,7 @@
           "mobile.expo-eas-guidance"
         ],
         "required": false,
-        "note": "Official Expo plugin (expo/skills, plugin expo 1.15.5 at 88d9bd7, observed 2026-11-19): 23 skills plus the Expo remote MCP (https://mcp.expo.dev/mcp). Load expo-overview first; load eas-simulator only when a remote EAS simulator is in scope, because eas-* skills drive paid EAS services; check `eas simulator:availability --json` in a linked project before any simulator session. The skills CLI discovered the catalog with `npx skills add expo/skills --list`. Do not vendor Expo skills into AgentHub; packages/mobile-development keeps the device lab and platform gate and defers Expo and EAS how-to to this plugin. Each host uses its own native channel, never ~/.agents/skills, which Test-PluginOnlyMcp requires to stay empty.",
+        "note": "Official Expo plugin (expo/skills, plugin expo 1.15.5 at 88d9bd7, observed 2026-11-19): 23 skills plus the Expo remote MCP (https://mcp.expo.dev/mcp). Load expo-overview first; load eas-simulator only when a remote EAS simulator is in scope, because eas-* skills drive paid EAS services; check `eas simulator:availability --json` in a linked project before any simulator session. The skills CLI discovered the catalog with `npx skills add expo/skills --list`. Do not vendor Expo skills into AgentHub; the private mobile plugin keeps the device lab and platform gate and defers Expo and EAS how-to to this plugin. Each host uses its own native channel, never ~/.agents/skills, which Test-PluginOnlyMcp requires to stay empty.",
         "observedAt": "2026-11-19",
         "hostChannels": [
           {

@@ -31,6 +31,8 @@ Run: pwsh -NoProfile -File tests/Test-SyncAgentHubIdempotency.ps1
 param()
 
 $ErrorActionPreference = 'Stop'
+# Every case below uses a synthetic root; an owner overlay must not add rows to it. Cases that need another value set it themselves.
+$env:AGENTHUB_OVERLAY = 'off'
 . (Join-Path $PSScriptRoot 'lib\TestPlatform.ps1')
 $repoRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $syncScript = Join-Path $repoRoot 'scripts\Sync-AgentHub.ps1'

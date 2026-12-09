@@ -1,8 +1,0 @@
-{
-  "name": "ah-coding-agent-dispatch",
-  "version": "0.13.26",
-  "description": "Dispatch a task to another coding-agent host through the windowless fleet dispatcher, under registry policy and per-host guards.",
-  "displayName": "AgentHub Coding Agent Dispatch",
-  "shortDescription": "Dispatch tasks to other coding-agent hosts.",
-  "logo": "assets/icon.svg"
-}

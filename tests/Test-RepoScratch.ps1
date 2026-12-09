@@ -4,8 +4,8 @@ Pins two containment rules for this checkout:
 
 - git ls-files contains no generated tree (node_modules, __pycache__,
   .pytest_cache, .cloud-render-chunks-*).
-- the working tree has no .cloud-render-chunks-* directory and no
-  mobile-development smoke-app node_modules. The kit's node_modules is a
+- the working tree has no .cloud-render-chunks-* directory. The kit's
+  node_modules is a
   local Remotion install and is allowed.
 - Cursor and Amp installers skip the same generated names, so a dirty
   package is not copied into a host.
@@ -53,8 +53,6 @@ function Find-ChunkScratch([string]$Dir, [int]$Depth) {
 Find-ChunkScratch $repoRoot 0
 Assert-True ($scratch.Count -eq 0) ("chunk scratch directories: " + ($scratch -join ', '))
 
-$smokeModules = Join-Path $repoRoot 'packages\mobile-development\fixtures\smoke-app\node_modules'
-Assert-True (-not (Test-Path -LiteralPath $smokeModules)) "smoke fixture must not keep node_modules: $smokeModules"
 
 $cursor = [IO.File]::ReadAllText((Join-Path $repoRoot 'scripts\Install-CursorLocalPlugins.ps1'))
 $amp = [IO.File]::ReadAllText((Join-Path $repoRoot 'scripts\Install-AmpPlugins.py'))

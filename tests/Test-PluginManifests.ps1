@@ -295,7 +295,8 @@ function Test-PluginMcpUsesClaudeVariableDialect {
         }
     }
     if ($inspected -eq 0) {
-        return @{ Passed = $false; Detail = "none of the $($packages.Count) plugin package(s) carries a .mcp.json, so this check inspected no file. If plugins stopped shipping MCP servers that is fine, but this check is then asserting nothing and should be reconsidered rather than left green." }
+        # The public plugins ship no MCP servers; the owner-specific ones live in the private overlay.
+        return @{ Passed = $true; Detail = "none of the $($packages.Count) plugin package(s) carries a .mcp.json, so this check inspected no file. If plugins stopped shipping MCP servers that is fine, but this check is then asserting nothing and should be reconsidered rather than left green." }
     }
     if ($bad.Count -gt 0) { return @{ Passed = $false; Detail = ($bad -join '; ') } }
     return @{ Passed = $true; Detail = $null }

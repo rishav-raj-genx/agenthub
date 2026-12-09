@@ -6,20 +6,12 @@
       "reason": "Probes the installed host CLIs (copilot, grok, cursor, code-insiders, ...) with --version; CI runners have none of them."
     },
     {
-      "file": "tests/Test-MobileDevelopment.ps1",
-      "reason": "One assertion reads the mobile catalog deployed into the live user profile, which only exists after sync --apply on the owner's machine."
-    },
-    {
       "file": "tests/Test-MobileScope.ps1",
       "reason": "Scans the owner's local fleet clone root and requires the mobile-scope section that lives in the private overlay policy."
     },
     {
       "file": "tests/Test-MediaStudioRepositoryBoundary.ps1",
       "reason": "Requires the fleet-wide repository boundary from the private overlay policy (overlays/personal/global-agent-policy.md)."
-    },
-    {
-      "file": "tests/Test-CodingAgentDispatch.ps1",
-      "reason": "One case launches a Copilot child through the owner's gh account; a CI runner has no such account."
     },
     {
       "file": "tests/Test-DeclaredExecutableAccountability.ps1",
@@ -67,33 +59,19 @@
     },
     {
       "file": "tests/Test-WindowsNodeMcpResolution.ps1",
-      "platforms": ["linux", "macos"],
+      "platforms": [
+        "linux",
+        "macos"
+      ],
       "reason": "Covers the Windows-only MCP launcher rewrite (Program Files node.exe, %APPDATA%\\npm, Hide-Stdio.exe) that Sync-AgentHub.ps1 applies only when $env:OS is Windows_NT; on macOS and Linux the rewrite is intentionally a no-op."
     },
     {
       "file": "tests/Test-RemoveStaleAgentSessions.ps1",
-      "platforms": ["linux", "macos"],
+      "platforms": [
+        "linux",
+        "macos"
+      ],
       "reason": "Remove-StaleAgentSessions.ps1 sends files to the Windows Recycle Bin (Microsoft.VisualBasic FileSystem) and scans Windows profile paths; there is no Recycle Bin on Linux or macOS runners."
-    },
-    {
-      "file": "tests/Test-MobileLabGuestSetup.ps1",
-      "platforms": ["linux", "macos"],
-      "reason": "The mobile device lab drives a VMware Workstation macOS guest (vmrun.exe) and the Windows Android emulator from a Windows host."
-    },
-    {
-      "file": "tests/Test-MobileLabVmwareStartup.ps1",
-      "platforms": ["linux", "macos"],
-      "reason": "Exercises VMware Workstation guest bring-up through vmrun.exe on a Windows host."
-    },
-    {
-      "file": "tests/Test-SyncRepoToGuest.ps1",
-      "platforms": ["linux", "macos"],
-      "reason": "Syncs a Windows-host checkout into the VMware macOS guest over the mobile lab's SSH configuration, using Windows tar.exe."
-    },
-    {
-      "file": "tests/Test-PrReview.ps1",
-      "platforms": ["linux", "macos"],
-      "reason": "Stubs gh and the dispatcher with .cmd files and runs the reviewer the way the owner's Windows session does; the stubs do not execute on Linux or macOS runners. The reviewer is a manual Windows-host tool until the dispatcher has an enforced read-only mode."
     }
   ]
 }

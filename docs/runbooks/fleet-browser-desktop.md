@@ -41,7 +41,7 @@ Briefly stealing focus and restoring it afterward is still a failure. An idle pe
 
 ## Compute (lean operator host)
 
-Canonical skill refs: `packages/coding-agent-dispatch/.../compute.md`, mobile lab `mac.md` / `mac-daytona.md`.
+Canonical skill refs: the private dispatch plugin's `compute.md` and the private mobile lab's `mac.md` / `mac-daytona.md`.
 
 1. Prefer an authorized Linux sandbox for work it can do (builds, tests, isolated browser/desktop, analysis).
 2. Else compare authorized overflow providers on complete job cost.

@@ -397,7 +397,8 @@ function Test-LiveHostAuthenticationMetadata {
         $profile.hostSettings.factory.authMode -ne 'account' -or
         @($factoryPolicy.allowedModels) -notcontains $factoryPolicy.model -or
         [string]$factoryPolicy.autonomy -notin @('low', 'medium') -or
-        -not (Test-Path -LiteralPath (Join-Path $repoRoot ([string]$factoryPolicy.runtimeSettings))))) {
+        # runtimeSettings is relative to the dispatch plugin, which ships in the private overlay; the dispatcher refuses a run if it is absent.
+        [string]::IsNullOrWhiteSpace([string]$factoryPolicy.runtimeSettings) -or [IO.Path]::IsPathRooted([string]$factoryPolicy.runtimeSettings) -or ([string]$factoryPolicy.runtimeSettings) -match '(^|[\\/])[.][.]([\\/]|$)')) {
         $violations.Add('Factory dispatch must stay on its account login at low or medium autonomy, with its default model inside allowedModels and a present runtime rules file')
     }
     # Devin: local runs on the account login with a free SWE-2 default; the

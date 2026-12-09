@@ -58,8 +58,6 @@ stranger-safe first run. For this private fleet checkout, also use
   provider selection and retained-integration rules.
 - [runbooks/aws-app-hosting.md](./runbooks/aws-app-hosting.md) — shared
   ECS-on-EC2 template for experiment apps (`ci/aws-app/`).
-- [runbooks/pr-review.md](./runbooks/pr-review.md) — the host-enforced
-  read-only PR reviewer run through the dispatcher.
 
 ## Execution
 

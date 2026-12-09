@@ -188,39 +188,8 @@ try {
     [IO.File]::WriteAllText((Join-Path $backup 'scripts/example.ps1'), 'Write-Output 999')
     if (Test-PluginRollbackSource $backup $source 'ah-funding' '1.0.0') { throw 'Modified rollback source retained ownership' }
 
-    # --- Host-local skill projections: Kilo audits its dispatch link, but
-    # retired MiMo Code stays out of the plan even with old files on disk.
-    # Junction on Windows, SymbolicLink elsewhere.
-    function New-TestLink([string]$Path, [string]$Target) {
-        $kind = if ($env:OS -eq 'Windows_NT') { 'Junction' } else { 'SymbolicLink' }
-        New-Item -ItemType $kind -Path $Path -Target $Target | Out-Null
-    }
     $skillHome = Join-Path $testRoot.FullName 'skillhome'
     [void][IO.Directory]::CreateDirectory($skillHome)
-    $audit = & pwsh -NoProfile -File $cli plugins -RepositoryRoot $root -UserProfile $skillHome -PluginId coding-agent-dispatch -Json
-    if ($LASTEXITCODE) { throw "dispatch audit failed: $audit" }
-    $dispatchReport = $audit | ConvertFrom-Json
-    $kiloStatus = [string](@($dispatchReport.mappings | Where-Object host -EQ 'kilo')).status
-    if ($kiloStatus -ne 'missing') { throw "uninstalled Kilo skill link should audit missing, got $kiloStatus" }
-    if (@($dispatchReport.mappings | Where-Object host -EQ 'mimo-code').Count) { throw 'Retired MiMo Code must not be audited' }
-    if (@(Get-ChildItem $skillHome -Force).Count) { throw 'Read-only audit created files in the skill home' }
-    $dispatchSkill = Join-Path $root 'packages/coding-agent-dispatch/skills/dispatch'
-    [void][IO.Directory]::CreateDirectory((Join-Path $skillHome '.kilocode/skills'))
-    [void][IO.Directory]::CreateDirectory((Join-Path $skillHome '.mimocode/skills'))
-    New-TestLink (Join-Path $skillHome '.kilocode/skills/dispatch') $dispatchSkill
-    New-TestLink (Join-Path $skillHome '.mimocode/skills/dispatch') $dispatchSkill
-    $dispatchReport = (& pwsh -NoProfile -File $cli plugins -RepositoryRoot $root -UserProfile $skillHome -PluginId coding-agent-dispatch -Json | ConvertFrom-Json)
-    $kiloStatus = [string](@($dispatchReport.mappings | Where-Object host -EQ 'kilo')).status
-    if ($kiloStatus -ne 'current') { throw "linked Kilo dispatch skill should audit current, got $kiloStatus" }
-    if (@($dispatchReport.mappings | Where-Object host -EQ 'mimo-code').Count) { throw 'Retired MiMo Code must not be audited even with an old managed link' }
-    Remove-Item -LiteralPath (Join-Path $skillHome '.kilocode/skills/dispatch') -Force
-    New-TestLink (Join-Path $skillHome '.kilocode/skills/dispatch') (Join-Path $root 'packages/funding/skills/scout')
-    Remove-Item -LiteralPath (Join-Path $skillHome '.mimocode/skills/dispatch') -Force
-    [void][IO.Directory]::CreateDirectory((Join-Path $skillHome '.mimocode/skills/dispatch'))
-    $dispatchReport = (& pwsh -NoProfile -File $cli plugins -RepositoryRoot $root -UserProfile $skillHome -PluginId coding-agent-dispatch -Json | ConvertFrom-Json)
-    $kiloStatus = [string](@($dispatchReport.mappings | Where-Object host -EQ 'kilo')).status
-    if ($kiloStatus -ne 'unmanaged') { throw "foreign Kilo dispatch skill should audit unmanaged, got $kiloStatus" }
-    if (@($dispatchReport.mappings | Where-Object host -EQ 'mimo-code').Count) { throw 'Retired MiMo Code must not be audited even with old unmanaged files' }
 
     foreach ($hostFolder in '.kilocode', '.config/opencode') {
         $researchHome = Join-Path $skillHome $hostFolder
@@ -231,50 +200,6 @@ try {
     foreach ($researchHost in 'kilo', 'opencode') {
         $researchRow = @($researchReport.mappings | Where-Object host -EQ $researchHost)
         if ([string]$researchRow.status -ne 'current') { throw "Funding skill install did not audit current on $researchHost" }
-    }
-
-    # --- Surface routing: cursor owns a native install from the agenthub Cursor
-    # marketplace (Cursor's Claude import is off since 2026-12-01) and
-    # cursor-agent observes that account-synced install; vscode-insiders
-    # observes Copilot's. One owner install satisfies every row. ---
-    $aliasHome = Join-Path $testRoot.FullName 'aliashome'
-    [void][IO.Directory]::CreateDirectory($aliasHome)
-    $dispatchReport = (& pwsh -NoProfile -File $cli plugins -RepositoryRoot $root -UserProfile $aliasHome -PluginId coding-agent-dispatch -Json | ConvertFrom-Json)
-    $surfaceRow = @($dispatchReport.mappings | Where-Object host -EQ 'cursor-agent')
-    $cursorRow = @($dispatchReport.mappings | Where-Object host -EQ 'cursor')
-    $insiderRow = @($dispatchReport.mappings | Where-Object host -EQ 'vscode-insiders')
-    foreach ($aliasRow in $surfaceRow, $cursorRow) {
-        if ([string]$aliasRow.nativeOwnerHost -ne 'cursor' -or [string]$aliasRow.route -ne 'native-plugin-installed' -or [string]$aliasRow.status -ne 'missing' -or [string]$aliasRow.detail -notmatch 'no headless plugin install') {
-            throw "$($aliasRow.host) should report the missing Cursor marketplace install and its one-time step, got status=$($aliasRow.status) owner=$($aliasRow.nativeOwnerHost) route=$($aliasRow.route)"
-        }
-    }
-    if ([string]$insiderRow.nativeOwnerHost -ne 'copilot' -or [string]$insiderRow.status -ne 'blocked') { throw "vscode-insiders should stay blocked on the absent copilot registration, got status=$($insiderRow.status) owner=$($insiderRow.nativeOwnerHost)" }
-    if (Test-Path -LiteralPath (Join-Path $aliasHome '.cursor')) { throw 'Read-only audit created a Cursor copy' }
-    # Cursor keeps an installed marketplace plugin as a complete copy per indexed commit.
-    $cursorCache = Join-Path $aliasHome '.cursor/plugins/cache/agenthub/ah-coding-agent-dispatch'
-    $staleCopy = Join-Path $cursorCache 'stale0000'
-    [void][IO.Directory]::CreateDirectory($staleCopy)
-    [IO.File]::WriteAllText((Join-Path $staleCopy 'plugin.json'), '{"name":"ah-coding-agent-dispatch","version":"0.0.1"}')
-    $cursorCopy = Join-Path $cursorCache 'a1b2c3d4'
-    Copy-Item -LiteralPath (Join-Path $root 'packages/coding-agent-dispatch') -Destination $cursorCopy -Recurse
-    $dispatchReport = (& pwsh -NoProfile -File $cli plugins -RepositoryRoot $root -UserProfile $aliasHome -PluginId coding-agent-dispatch -Json | ConvertFrom-Json)
-    foreach ($aliasHost in 'cursor', 'cursor-agent') {
-        $aliasRow = @($dispatchReport.mappings | Where-Object host -EQ $aliasHost)
-        if ([string]$aliasRow.status -ne 'missing') { throw "An incomplete Cursor cache copy was treated as installed on $aliasHost, got $($aliasRow.status)" }
-    }
-    [IO.File]::WriteAllText((Join-Path $cursorCopy '.cache-complete'), '')
-    $dispatchReport = (& pwsh -NoProfile -File $cli plugins -RepositoryRoot $root -UserProfile $aliasHome -PluginId coding-agent-dispatch -Json | ConvertFrom-Json)
-    foreach ($aliasHost in 'cursor', 'cursor-agent') {
-        $aliasRow = @($dispatchReport.mappings | Where-Object host -EQ $aliasHost)
-        if ([string]$aliasRow.status -ne 'current') { throw "Cursor marketplace install not observed by $aliasHost, got $($aliasRow.status)" }
-    }
-    $claudeRow = @($dispatchReport.mappings | Where-Object host -EQ 'claude')
-    if ([string]$claudeRow.status -eq 'current') { throw 'A Cursor install satisfied the Claude row' }
-    [IO.File]::WriteAllText((Join-Path $cursorCopy 'skills/dispatch/SKILL.md'), '# foreign')
-    $dispatchReport = (& pwsh -NoProfile -File $cli plugins -RepositoryRoot $root -UserProfile $aliasHome -PluginId coding-agent-dispatch -Json | ConvertFrom-Json)
-    foreach ($aliasHost in 'cursor', 'cursor-agent') {
-        $aliasRow = @($dispatchReport.mappings | Where-Object host -EQ $aliasHost)
-        if ([string]$aliasRow.status -ne 'drift') { throw "changed owner content not drift on $aliasHost, got $($aliasRow.status)" }
     }
 
     # --- Invalid nativeOwnerHost declarations are rejected before any

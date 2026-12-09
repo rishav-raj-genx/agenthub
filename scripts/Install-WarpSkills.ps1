@@ -47,14 +47,12 @@ function Get-AgentHubOverlayRootForWarp([string]$RepoRoot) {
 }
 
 $packages = @(
-    'packages/product', 'packages/media-studio', 'packages/assemblyai',
-    
-    'packages/coding-agent-dispatch', 'packages/funding', 'packages/browser-workflows'
+    'packages/product', 'packages/media-studio', 'packages/funding', 'packages/browser-workflows'
 )
 # OpenCode and Kilo request research explicitly through the plugin planner.
 # Private packages: prefer checkout overlays/personal, else sibling agenthub-private clone.
 $overlayRoot = Get-AgentHubOverlayRootForWarp $Root
-foreach ($privatePkg in @('sarosh', 'docwise')) {
+foreach ($privatePkg in @('sarosh', 'docwise', 'assemblyai', 'coding-agent-dispatch')) {
     $candidates = @()
     if ($overlayRoot) { $candidates += (Join-Path $overlayRoot "packages\$privatePkg") }
     $candidates += (Join-Path (Split-Path -Parent ([IO.Path]::GetFullPath($Root).TrimEnd('\', '/'))) "agenthub-private\packages\$privatePkg")

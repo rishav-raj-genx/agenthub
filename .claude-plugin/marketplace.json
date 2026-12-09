@@ -6,9 +6,7 @@
   },
   "renames": {
     "product": "ah-product",
-    "mobile-development": "ah-mobile-development",
-    "media-studio": "ah-media-studio",
-    "assemblyai": "ah-assemblyai"
+    "media-studio": "ah-media-studio"
   },
   "plugins": [
     {
@@ -17,24 +15,9 @@
       "source": "./packages/product"
     },
     {
-      "name": "ah-mobile-development",
-      "displayName": "AgentHub Mobile Development",
-      "source": "./packages/mobile-development"
-    },
-    {
       "name": "ah-media-studio",
       "displayName": "AgentHub Media Studio",
       "source": "./packages/media-studio"
-    },
-    {
-      "name": "ah-assemblyai",
-      "displayName": "AgentHub AssemblyAI",
-      "source": "./packages/assemblyai"
-    },
-    {
-      "name": "ah-coding-agent-dispatch",
-      "displayName": "AgentHub Coding Agent Dispatch",
-      "source": "./packages/coding-agent-dispatch"
     },
     {
       "name": "ah-funding",
