@@ -9,9 +9,9 @@ Output docs/assets/doctor-demo.gif
 
 Set Shell "bash"
 Set FontFamily "JetBrains Mono"
-Set FontSize 14
-Set Width 1200
-Set Height 1180
+Set FontSize 13
+Set Width 1560
+Set Height 1450
 Set Padding 22
 Set Theme "Catppuccin Mocha"
 Set TypingSpeed 45ms
@@ -26,7 +26,7 @@ Sleep 300ms
 Show
 
 Sleep 700ms
-Type "npx @shmindmaster/agenthub doctor"
+Type "npx @shmindmaster/agenthub audit"
 Sleep 600ms
 Enter
 Sleep 11s

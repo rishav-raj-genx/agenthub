@@ -2,47 +2,49 @@
 
 **See what your coding agents actually load, and which ones disagree.**
 
-![AgentHub doctor demo](docs/assets/doctor-demo.gif)
+![AgentHub audit demo](docs/assets/doctor-demo.gif)
 
 ```bash
-npx @shmindmaster/agenthub doctor
+npx @shmindmaster/agenthub audit
 ```
+
+`agenthub doctor` is an alias of `audit` and works the same way.
+
 
 Node 20+ on Windows, macOS and Linux. Read-only. No account. No network. Nothing is written.
 
-You use more than one coding agent. Each keeps its own MCP servers, skills and instruction files, and they quietly drift apart. Doctor reads all of them and tells you:
+You use more than one coding agent. Each keeps its own MCP servers, skills and instruction files, and they quietly drift apart. `audit` reads all of them and tells you:
 
 - **What you pay for in always-on context:** agents found, MCP servers, skills, and an estimated token footprint for instruction files and skill descriptions.
-- **What is unsafe:** secrets written into MCP config and plain-`http://` remote servers. Doctor redacts the secrets it recognises (by name or by format) before printing anything; it cannot recognise a secret that has neither, so read a report before you post it publicly.
+- **What is unsafe:** secrets written into MCP config and plain-`http://` remote servers. Recognised secrets are redacted (by name or by format) before printing anything; it cannot recognise a secret that has neither, so read a report before you post it publicly.
 - **Where your agents disagree:** the same MCP server defined differently, a server one agent has and another lacks, and instruction files that diverge.
 
 ## Sample output (synthetic demo home)
 
-This is real doctor output against a made-up home directory with fake tokens, trimmed. The full text is in [`docs/assets/doctor-demo.txt`](docs/assets/doctor-demo.txt). Your own run will show your machine.
+This is real `audit` output against a made-up home directory with fake tokens, trimmed. The full text is in [`docs/assets/doctor-demo.txt`](docs/assets/doctor-demo.txt). Your own run will show your machine.
 
 ```text
-AgentHub doctor: 8 agents · 25 MCP servers · 37 skills · 6 instruction files
+AgentHub audit: 6 agents · 25 MCP servers · 37 skills · 6 instruction files
 Findings: 4 high · 3 warn · 35 info      Always-on context: ~4,100 tokens (estimate)
 
-AGENT               MCP  SKILLS  INSTRUCTIONS         ISSUES
-Claude Code           6      37  CLAUDE.md ~1.4k tok  2 high · 2 warn
-OpenAI Codex          4      34  AGENTS.md ~796 tok   1 high · 2 warn
-OpenCode              4      34  AGENTS.md ~467 tok   2 warn
-OpenCode Desktop      4       0  AGENTS.md ~467 tok   ok
-GitHub Copilot CLI    3      34  via vscode-insiders  ok
-Google Antigravity    3      34  GEMINI.md ~214 tok   1 high · 1 warn
-Cursor                5      34  2 files ~408 tok     3 warn
-Cursor Agent CLI      5      34  -                    1 warn
+AGENT                        MCP  SKILLS  INSTRUCTIONS         ISSUES
+Claude Code                    6      37  CLAUDE.md ~1.4k tok  2 high · 2 warn
+OpenAI Codex                   4      34  AGENTS.md ~796 tok   1 high · 2 warn
+OpenCode + OpenCode Desktop    4      34  AGENTS.md ~467 tok   2 warn
+GitHub Copilot CLI             3      34  via vscode-insiders  ok
+Google Antigravity             3      34  GEMINI.md ~214 tok   1 high · 1 warn
+Cursor + Cursor Agent CLI      5      34  2 files ~408 tok     3 warn
+21 other supported agents not found (use --all to list)
 
 HIGH  MCP server 'github' has a GitHub token written into env.GITHUB_PERSONAL_ACCESS_TOKEN. Anything that reads, backs up or syncs this file can copy it.
       agents: claude · ~/.claude.json
-      fix: Move it to an environment variable or the OS keychain and reference it, then rotate the exposed value.
+      fix: In ~/.claude.json, replace the value at env.GITHUB_PERSONAL_ACCESS_TOKEN for 'github' with a reference to an environment variable (for example GITHUB_PERSONAL_ACCESS_TOKEN, set in your shell profile or OS keychain, using Claude Code's variable syntax, ${GITHUB_PERSONAL_ACCESS_TOKEN}), then rotate the exposed value at its provider.
 HIGH  MCP server 'internal-docs' talks to a remote host over plain http://, so requests and any credentials travel unencrypted.
       agents: antigravity · ~/.gemini/config/mcp_config.json
-      fix: Use the https:// endpoint.
+      fix: In ~/.gemini/config/mcp_config.json, change the url of 'internal-docs' from http:// to https:// (the server must offer TLS; if it does not, run it on loopback or put it behind a TLS proxy).
 WARN  MCP server 'figma' will not start: '~/.local/bin/figma-mcp' is not on PATH or does not exist.
-      agents: cursor, cursor-agent · ~/.cursor/mcp.json
-      fix: Install it, or use the full path to the command.
+      agents: cursor + cursor-agent · ~/.cursor/mcp.json
+      fix: Install '~/.local/bin/figma-mcp' (check with `which figma-mcp`), or set the command of 'figma' in ~/.cursor/mcp.json to its full path.
 ```
 
 ## Supported agents
@@ -52,7 +54,7 @@ Claude Code, Claude Desktop, OpenAI Codex, Cursor, Cursor Agent CLI, GitHub Copi
 ## Options
 
 ```bash
-npx @shmindmaster/agenthub doctor [options]
+npx @shmindmaster/agenthub audit [options]
 ```
 
 | Option | What it does |
@@ -76,7 +78,7 @@ npx @shmindmaster/agenthub doctor [options]
 Every finding prints a concrete fix: the file to open and the edit or command to run. Findings and fixes name the file and the key, and never include a recognised secret value; arguments and command lines are shown with recognised credentials masked.
 
 ```bash
-npx @shmindmaster/agenthub doctor --format markdown > doctor-report.md
+npx @shmindmaster/agenthub audit --format markdown > doctor-report.md
 ```
 
 **Audit from inside your agent.** `npx @shmindmaster/agenthub mcp` serves doctor as one read-only MCP tool over stdio, so an agent can audit itself:
@@ -103,7 +105,7 @@ Cursor and Codex can install the same plugin from this repository's catalogs. De
 Exit codes: `0` report printed, `1` with `--strict` when there is a high-severity finding, `2` usage or runtime error.
 
 ```bash
-npx @shmindmaster/agenthub doctor --strict --no-color
+npx @shmindmaster/agenthub audit --strict --no-color
 ```
 
 Doctor inspects the home directory of the machine it runs on. In CI, point `--home` at a directory that holds the agent config files you want checked.
