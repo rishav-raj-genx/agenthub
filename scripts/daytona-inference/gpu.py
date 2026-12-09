@@ -6,12 +6,15 @@ Enforces:
   in the engineering and media roles, nothing else, and the llm-models volume
   retained but never written to.
 - One GPU per instance.
-- Central LiteLLM gateway backend updates at https://inference.shtrial.com without
+- Central LiteLLM gateway backend updates (catalog policy.gatewayAdminUrl) without
   touching individual coding-agent configurations on eviction or replacement.
 
 The authorization is data in catalog.json (policy.modelHostingAuthorization), not
 a magic sandbox id in this file. A third GPU sandbox, a non-AMD GPU, an unknown
 role sandbox or an unauthorized volume is refused rather than adopted.
+
+The catalog beside this file carries placeholder hosts and model names. A private
+overlay's privacy/daytona-catalog.json replaces it (scripts/lib/agenthub_overlay.py).
 """
 
 from __future__ import annotations
@@ -24,12 +27,18 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parent
+sys.path.append(str(ROOT.parent / "lib"))
+try:
+    from agenthub_overlay import overlay_file
+except ImportError:  # copied out of the repository: the catalog beside this file is the catalog
+    overlay_file = None
 CATALOG_PATH = ROOT / "catalog.json"
 CADDY_SNIPPET_PATH = ROOT / "gateway" / "Caddyfile.snippet"
 RUNTIME_DIR = (
@@ -63,7 +72,21 @@ def role_volume_spec(role: str, catalog: dict[str, Any]) -> tuple[str, str]:
 
 
 def load_catalog() -> dict[str, Any]:
-    return json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+    private = overlay_file(ROOT.parent.parent, "daytona-catalog.json") if overlay_file else None
+    return json.loads((private or CATALOG_PATH).read_text(encoding="utf-8"))
+
+
+def gateway_host(catalog: dict[str, Any]) -> str:
+    return urllib.parse.urlparse(catalog["policy"]["gatewayAdminUrl"]).hostname or ""
+
+
+def require_configured_catalog(catalog: dict[str, Any]) -> None:
+    """Refuse to create or route anything from the public placeholder catalog."""
+    if gateway_host(catalog).endswith(".invalid"):
+        raise SystemExit(
+            "No gateway is configured: this catalog holds placeholders. Point AGENTHUB_OVERLAY at an "
+            "overlay with privacy/daytona-catalog.json, or edit catalog.json for your own deployment."
+        )
 
 
 def ttl_minutes(value: str) -> int:
@@ -606,10 +629,14 @@ def render_caddyfile_site_block(
     media_preview_token: str,
     media_gateway_token: str,
     template_path: Path | None = None,
+    catalog: dict[str, Any] | None = None,
 ) -> str:
+    effective = catalog or load_catalog()
     src = template_path or CADDY_SNIPPET_PATH
     text = src.read_text(encoding="utf-8")
     replacements = {
+        "<GATEWAY_HOST>": gateway_host(effective),
+        "<COMFY_HOST>": str(effective["policy"].get("comfyHost", "")).strip(),
         "<OWNER_IP>": owner_ip.strip(),
         "<AGENTHUB_INFERENCE_KEY>": inference_key.strip(),
         "<MEDIA_PREVIEW_URL>": media_preview_url.strip().rstrip("/"),
@@ -715,7 +742,8 @@ def update_sh_forge_caddy(
         return
 
     updated_caddy = existing_caddy
-    for host in ("inference.shtrial.com", "comfy.shtrial.com"):
+    catalog = load_catalog()
+    for host in (gateway_host(catalog), str(catalog["policy"]["comfyHost"])):
         host_match = re.search(rf"(?m)^[ \t]*{re.escape(host)}[ \t]*\{{", block)
         if not host_match:
             continue
@@ -798,6 +826,7 @@ def cmd_capacity(_args: argparse.Namespace) -> None:
 
 def cmd_up(args: argparse.Namespace) -> None:
     catalog = load_catalog()
+    require_configured_catalog(catalog)
     role = args.role
     auth = gpu_authorization(catalog)
     if role not in auth["allowedRoles"]:
@@ -977,6 +1006,8 @@ def cmd_up(args: argparse.Namespace) -> None:
                 "FLAG_FILE": str(role_cfg.get("flagshipFile", "")),
                 "FLAG_MMPROJ": str(role_cfg.get("flagshipMmproj", "")),
                 "FLAG_QUANT": flag_quant,
+                "SPEC_SERVED_NAME": role_cfg["primaryServedModelName"],
+                "FLAG_SERVED_NAME": role_cfg["flagshipServedModelName"],
                 "SPEC_PORT": str(port),
                 "FLAG_PORT": str(flag_port),
                 "MAX_MODEL_LEN": str(profile["maxModelLen"]),
@@ -1209,6 +1240,7 @@ def cmd_status(_args: argparse.Namespace) -> None:
 
 def cmd_reconcile(_args: argparse.Namespace) -> None:
     catalog = load_catalog()
+    require_configured_catalog(catalog)
     app = get_daytona_client()
     try:
         all_sandboxes = list(app.v0.list())
@@ -1318,7 +1350,8 @@ def check_retire_legacy_turbo_gates(
     if status_models != 200:
         raise SystemExit(f"Refusing retire-legacy-turbo: {base}/models returned HTTP {status_models}")
     listed_ids = {str(item.get("id", "")) for item in body_models.get("data", []) if isinstance(item, dict)}
-    for required_alias in ("qwen3.8-27b-unc-q8", "inkling2-min-26b-unc-q8-128k"):
+    eng = load_catalog()["roles"]["engineering"]
+    for required_alias in (eng["primaryServedModelName"], eng["flagshipServedModelName"]):
         if required_alias not in listed_ids:
             raise SystemExit(f"Refusing retire-legacy-turbo: {required_alias} missing from {base}/models")
         status_chat, body_chat = call(
@@ -1340,9 +1373,11 @@ def check_retire_legacy_turbo_gates(
 
 def cmd_retire_legacy_turbo(args: argparse.Namespace) -> None:
     catalog = load_catalog()
+    require_configured_catalog(catalog)
     inf_key = read_secret_value(("AGENTHUB_INFERENCE_KEY",), "inference.key")
     gateway_base = catalog["policy"]["gatewayBaseUrl"]
     eng_cfg = catalog["roles"]["engineering"]
+    primary_alias = eng_cfg["primaryServedModelName"]
     worker_key = read_secret_value(("INFERENCE_WORKER_API_KEY", "H100_LLM_API_KEY"))
 
     app = get_daytona_client()
@@ -1362,13 +1397,13 @@ def cmd_retire_legacy_turbo(args: argparse.Namespace) -> None:
         ctx = int(profile.get("ctxSize") or profile.get("maxModelLen"))
         max_out = int(profile["maxOutputTokens"])
         turbo_id = gateway_register_alias(
-            "qwen3.8-27b-unc-q8",
+            primary_alias,
             f"openai/{eng_cfg['flagshipServedModelName']}",
             flag_origin.rstrip("/") + "/v1",
             worker_key,
             flag_preview_token,
             {
-                "id": f"qwen3.8-27b-unc-q8-{eng_sb.id[:8]}",
+                "id": f"{primary_alias}-{eng_sb.id[:8]}",
                 "mode": "chat",
                 "max_input_tokens": ctx - max_out,
                 "max_output_tokens": max_out,
@@ -1381,10 +1416,10 @@ def cmd_retire_legacy_turbo(args: argparse.Namespace) -> None:
                 "spot": True,
             },
         )
-        print(f"routed qwen3.8-27b-unc-q8 -> {eng_sb.name} ({eng_sb.id}) id={turbo_id}")
+        print(f"routed {primary_alias} -> {eng_sb.name} ({eng_sb.id}) id={turbo_id}")
 
         # The legacy H200 sandbox is not part of the recorded authorization and
-        # was retired out of band. This command only re-routes qwen3.8-27b-unc-q8 to the
+        # was retired out of band. This command only re-routes the primary alias to the
         # authorized engineering flagship; it never adopts or deletes another box.
         print("no legacy turbo sandbox is authorized; retained volumes were untouched")
 
@@ -1392,10 +1427,10 @@ def cmd_retire_legacy_turbo(args: argparse.Namespace) -> None:
         eng_worker = state.get("workers", {}).get("engineering")
         if eng_worker:
             aliases = list(eng_worker.get("served_aliases") or [])
-            if "qwen3.8-27b-unc-q8" not in aliases:
-                aliases.append("qwen3.8-27b-unc-q8")
+            if primary_alias not in aliases:
+                aliases.append(primary_alias)
             eng_worker["served_aliases"] = aliases
-            eng_worker.setdefault("gateway_model_ids", {})["qwen3.8-27b-unc-q8"] = turbo_id
+            eng_worker.setdefault("gateway_model_ids", {})[primary_alias] = turbo_id
             eng_worker["checked_at"] = utc_now()
             save_state(state)
     finally:
@@ -1403,6 +1438,7 @@ def cmd_retire_legacy_turbo(args: argparse.Namespace) -> None:
 
 
 def cmd_caddy_media(args: argparse.Namespace) -> None:
+    require_configured_catalog(load_catalog())
     update_sh_forge_caddy(
         preview_origin=args.preview_url,
         owner_ip=args.owner_ip,
@@ -1412,6 +1448,7 @@ def cmd_caddy_media(args: argparse.Namespace) -> None:
 
 def cmd_save_cache(args: argparse.Namespace) -> None:
     catalog = load_catalog()
+    require_configured_catalog(catalog)
     role = args.role
     role_cfg = catalog["roles"][role]
     if role_cfg["engine"] not in ("vllm", "dual"):
@@ -1481,6 +1518,7 @@ PREFILL_POLL_SECONDS = 20
 def cmd_prefill(args: argparse.Namespace) -> None:
     """Fill the media weights volume from Hugging Face on a throwaway CPU box (no GPU, no GPU slot used)."""
     catalog = load_catalog()
+    require_configured_catalog(catalog)
     vol_name, mount_path = role_volume_spec("media", catalog)
     hf_token = read_secret_value(("HF_TOKEN",), "hf.token")
     if len(hf_token) < 8:

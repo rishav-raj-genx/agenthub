@@ -15,6 +15,9 @@ Run: pwsh -NoProfile -File tests/Test-FactoryCustomModelsInstaller.ps1
 param()
 
 $ErrorActionPreference = 'Stop'
+# The public canonical file is under test; a maintainer's overlay must not add rows to it.
+$previousOverlay = $env:AGENTHUB_OVERLAY
+$env:AGENTHUB_OVERLAY = 'off'
 $repoRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $installer = Join-Path $repoRoot 'packages\coding-agent-dispatch\factory\Install-FactoryCustomModels.ps1'
 $canonicalFile = Join-Path $repoRoot 'packages\coding-agent-dispatch\factory\custom-models.json'
@@ -75,6 +78,7 @@ try {
         (('owner-private' -in $after2Ids) -and (($canonicalIds | Where-Object { $_ -notin $after2Ids }).Count -eq 0) -and ((@($after2.customModels | Where-Object { [string]$_.model -eq 'owner-private' } | ForEach-Object { [string]$_.apiKey })[0]) -ceq $fakeKey)) ($after2Ids -join ', ')
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    $env:AGENTHUB_OVERLAY = $previousOverlay
 }
 
 if ($failures.Count -gt 0) {

@@ -34,13 +34,14 @@ AutoClaw may mirror its account-owned `autoglm-browser-agent` into the shared Wi
 
 AutoClaw keeps model connections encrypted in its own account runtime, so AgentHub's provider sync
 does not write them. Add it once in the app: **Settings -> Models & API -> Add custom model**.
+Base URL and model id come from `registry/inference-providers.json` as the private overlay completes it.
 
 | Field | Value |
 |---|---|
 | Protocol | OpenAI chat completions |
-| Base URL | `https://inference.shtrial.com/v1` |
+| Base URL | `provider.baseUrl`, e.g. `https://inference.example.com/v1` |
 | API key | the value of your `AGENTHUB_INFERENCE_KEY` |
-| Model ID | `qwen4-35b-uncensored` |
+| Model ID | `models[0].id` |
 | Context window | 262144 |
 | Max output | 32768 |
 | Images | on |

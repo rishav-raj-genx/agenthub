@@ -17,13 +17,15 @@
 set -euo pipefail
 
 WEIGHTS_ROOT="${WEIGHTS_ROOT:-/mnt/opencode-weights}"
-SPEC_REPO="${SPEC_REPO:-DavidAU/Qwen3.8-27B-Ultimate-Heretic-Uncensored-Turbo-Brilliance-50x-AGI-NEO-GGUF}"
-SPEC_FILE="${SPEC_FILE:-Qwen3.8-27B-Ultimate-Heretic-2.1ARA-Uncn-Turbo-Brilli-50x-AGI-NEO-MTP-Q8_0.gguf}"
+SPEC_REPO="${SPEC_REPO:?set SPEC_REPO (gpu.py passes roles.engineering.modelRepo)}"
+SPEC_FILE="${SPEC_FILE:?set SPEC_FILE (roles.engineering.modelFile)}"
 SPEC_MMPROJ="${SPEC_MMPROJ:-mmproj-BF16.gguf}"
 
-FLAG_REPO="${FLAG_REPO:-Abiray/Inkling-2-Mini-Uncensored-GGUF}"
-FLAG_FILE="${FLAG_FILE:-Inkling-2-Mini-Uncensored-Q8_0.gguf}"
-FLAG_MMPROJ="${FLAG_MMPROJ:-mmproj-Inkling-2-Mini-Uncensored-BF16.gguf}"
+FLAG_REPO="${FLAG_REPO:?set FLAG_REPO (roles.engineering.flagshipRepo)}"
+FLAG_FILE="${FLAG_FILE:?set FLAG_FILE (roles.engineering.flagshipFile)}"
+FLAG_MMPROJ="${FLAG_MMPROJ:-mmproj-BF16.gguf}"
+SPEC_SERVED_NAME="${SPEC_SERVED_NAME:?set SPEC_SERVED_NAME (roles.engineering.primaryServedModelName)}"
+FLAG_SERVED_NAME="${FLAG_SERVED_NAME:?set FLAG_SERVED_NAME (roles.engineering.flagshipServedModelName)}"
 FLAGSHIP_ENABLED="${FLAGSHIP_ENABLED:-0}"  # playbook: Inkling is deferred; weights stay on the volume
 
 # Primary model engine: vllm-native serves native MXFP4/FP8 safetensors with tool calling;
@@ -303,7 +305,7 @@ launch_spec() {
   if [[ "$SPEC_ENGINE" == "llama-cpp" ]]; then
     local args=(
       --model "$SPEC_MODEL_PATH"
-      --alias "qwen3.8-27b-unc-q8"
+      --alias "$SPEC_SERVED_NAME"
       --host 0.0.0.0
       --port "$SPEC_PORT"
       --n-gpu-layers 999
@@ -327,7 +329,7 @@ launch_spec() {
     echo "launching_native_qwen_vllm port=$SPEC_PORT model=$SPEC_HF_DIR ctx=$MAX_MODEL_LEN kv=$SPEC_KV_CACHE_DTYPE seqs=$SPEC_MAX_NUM_SEQS tool_parser=$SPEC_TOOL_PARSER reasoning_parser=$SPEC_REASONING_PARSER aiter=$ROCM_AITER spec_method=$SPEC_METHOD spec_tokens=$SPEC_NUM_TOKENS omp_threads=$OMP_NUM_THREADS"
     local vllm_args=(
       --model "$SPEC_HF_DIR"
-      --served-model-name qwen3.8-27b-unc-q8
+      --served-model-name "$SPEC_SERVED_NAME"
       --host 0.0.0.0 --port "$SPEC_PORT"
       --max-model-len "$MAX_MODEL_LEN"
       --gpu-memory-utilization "$GPU_MEM_UTIL"
@@ -382,7 +384,7 @@ launch_flagship() {
   local par="$1"
   local args=(
     --model "$FLAG_MODEL_PATH"
-    --alias "inkling2-min-26b-unc-q8-128k"
+    --alias "$FLAG_SERVED_NAME"
     --host 0.0.0.0
     --port "$FLAG_PORT"
     --n-gpu-layers 999

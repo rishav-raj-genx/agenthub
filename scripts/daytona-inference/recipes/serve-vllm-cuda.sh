@@ -1,11 +1,11 @@
 #!/bin/bash
-# Serving recipe: Qwen3.8-27B-Uncensored-FP8 via vLLM CUDA (NVIDIA H100/H200/B200/B300/RTX-PRO-6000).
+# Serving recipe: Qwen3.8-27B-FP8 via vLLM CUDA (NVIDIA H100/H200/B200/B300/RTX-PRO-6000).
 # Downloads with Xet to fast local disk (/opt/models) to avoid shiftfs IO errors, then persists to /mnt/opencode-weights.
 set -euo pipefail
 
 WEIGHTS_ROOT="${WEIGHTS_ROOT:-/mnt/opencode-weights}"
-MODEL_REPO="${MODEL_REPO:-orcarouter/Qwen3.8-27B-Uncensored-FP8}"
-SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-qwen3.8-27b-unc-q8}"
+MODEL_REPO="${MODEL_REPO:?set MODEL_REPO (gpu.py passes the catalog modelRepo)}"
+SERVED_MODEL_NAME="${SERVED_MODEL_NAME:?set SERVED_MODEL_NAME (the served model alias)}"
 PORT="${PORT:-8001}"
 MAX_MODEL_LEN="${MAX_MODEL_LEN:-131072}"
 MAX_NUM_SEQS="${MAX_NUM_SEQS:-4}"

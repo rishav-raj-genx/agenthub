@@ -10,6 +10,9 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $specPath = Join-Path $repoRoot 'registry' 'inference-providers.json'
 $catalogPath = Join-Path $repoRoot 'scripts' 'daytona-inference' 'catalog.json'
 $syncScript = Join-Path $repoRoot 'scripts' 'Sync-InferenceProviders.ps1'
+# The public tree is under test. A maintainer's overlay must not change what these assertions read.
+$previousOverlay = $env:AGENTHUB_OVERLAY
+$env:AGENTHUB_OVERLAY = 'off'
 
 function Assert-True([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw "ASSERTION FAILED: $Message" }
@@ -20,12 +23,13 @@ $specRaw = Get-Content -LiteralPath $specPath -Raw -Encoding UTF8
 Assert-True ($specRaw -notmatch 'sk-[A-Za-z0-9_-]{12,}|73\.166\.30\.102|0075feb8|11930d76') 'inference-providers.json must not contain secrets, owner IP, sandbox ID, or org ID'
 $spec = $specRaw | ConvertFrom-Json
 Assert-True ($spec.provider.id -eq 'agenthub-daytona') 'provider id must be agenthub-daytona'
-Assert-True ($spec.provider.baseUrl -eq 'https://inference.shtrial.com/v1') 'baseUrl must be https://inference.shtrial.com/v1'
+foreach ($url in @($spec.provider.baseUrl, $spec.provider.mediaBaseUrl, $spec.provider.anthropicBaseUrl)) {
+    Assert-True (([uri]$url).Host.EndsWith('.invalid')) "The public registry must hold a placeholder host, not $url"
+}
 Assert-True (-not $spec.provider.default) 'provider.default must be false'
 Assert-True ($spec.provider.preserveExistingDefaults) 'preserveExistingDefaults must be true'
 $aliases = @($spec.models | ForEach-Object id)
-Assert-True ($aliases.Count -eq 1 -and $aliases[0] -eq 'qwen4-35b-uncensored') 'Only the current Qwen4 model may be selectable'
-Assert-True ($spec.provider.displayName -eq 'SHTrial Private Inference' -and $spec.models[0].displayName -eq 'Qwen4 35B Uncensored') 'Provider or model display name mismatch'
+Assert-True ($aliases.Count -eq 1 -and $aliases[0] -eq 'example-model') 'The public registry carries one placeholder model'
 Assert-True (@($spec.plannedModels).Count -eq 0) 'Obsolete planned model aliases must not reappear'
 
 $catalog = Get-Content -LiteralPath $catalogPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -34,7 +38,9 @@ Assert-True ($catalog.policy.spotOnly -eq $true) 'spotOnly must be true'
 Assert-True ($catalog.policy.modelHostingAuthorization.retainedVolumes -contains 'llm-models') 'llm-models must be a retained volume'
 Assert-True ($catalog.policy.mediaVolumeName -eq 'agenthub-media-weights') 'mediaVolumeName must be agenthub-media-weights'
 Assert-True ($catalog.policy.mediaMountPath -eq '/mnt/media-weights') 'mediaMountPath must be /mnt/media-weights'
-Assert-True ($catalog.policy.gatewayMediaUrl -eq 'https://inference.shtrial.com/v1/media') 'gatewayMediaUrl mismatch'
+foreach ($url in @($catalog.policy.gatewayBaseUrl, $catalog.policy.gatewayMediaUrl, $catalog.policy.gatewayAdminUrl)) {
+    Assert-True (([uri]$url).Host.EndsWith('.invalid')) "The public catalog must hold a placeholder host, not $url"
+}
 Assert-True ($catalog.roles.specialist.profiles.H200.snapshotName -eq 'agenthub-vllm-cuda-0-24-0-h200') 'H200 specialist snapshotName mismatch'
 Assert-True ($catalog.roles.flagship.profiles.H200.snapshotName -eq 'agenthub-llama-cuda-h200') 'H200 flagship snapshotName mismatch'
 Assert-True ($catalog.roles.engineering.engine -eq 'dual') 'engineering engine must be dual'
@@ -85,27 +91,32 @@ for rel in [
 sys.path.insert(0, str(repo / "scripts/daytona-inference/gateway"))
 from reasoning_normalizer import normalize_reasoning_payload
 
-p1 = normalize_reasoning_payload({"model": "qwen3.8-27b-unc-q8", "messages": []})
+p1 = normalize_reasoning_payload({"model": "qwen3.8-27b-q8", "messages": []})
 assert p1["reasoning_effort"] == "medium", p1
 assert p1["extra_body"]["chat_template_kwargs"]["reasoning_effort"] == "medium"
 
-p2 = normalize_reasoning_payload({"model": "qwen3.8-27b-unc-q8", "reasoning_effort": "high", "messages": []})
+p2 = normalize_reasoning_payload({"model": "qwen3.8-27b-q8", "reasoning_effort": "high", "messages": []})
 assert p2["reasoning_effort"] == "medium", p2
 assert p2["extra_body"]["chat_template_kwargs"]["reasoning_effort"] == "medium"
 
-p3 = normalize_reasoning_payload({"model": "qwen3.8-27b-unc-q8", "reasoning_effort": "xhigh", "messages": []})
+p3 = normalize_reasoning_payload({"model": "qwen3.8-27b-q8", "reasoning_effort": "xhigh", "messages": []})
 assert p3["reasoning_effort"] == "xhigh", p3
 
-p4 = normalize_reasoning_payload({"model": "inkling2-min-26b-unc-q8-128k", "messages": []})
+p4 = normalize_reasoning_payload({"model": "inkling2-min-26b-q8-128k", "messages": []})
 assert p4["reasoning_effort"] == "medium", p4
 assert "extra_body" not in p4
 
 p5 = normalize_reasoning_payload({"model": "other-model", "reasoning_effort": "high", "messages": []})
 assert p5["reasoning_effort"] == "high", p5
 
+for other in ("qwen4-35bx", "qwen3.8-27", "inkling2"):
+    untouched = normalize_reasoning_payload({"model": other, "reasoning_effort": "high", "messages": []})
+    assert untouched == {"model": other, "reasoning_effort": "high", "messages": []}, untouched
+assert normalize_reasoning_payload({"model": "openai/qwen4-35b", "messages": []})["reasoning_effort"] == "high"
+
 p6 = normalize_reasoning_payload(
     {
-        "model": "qwen3.8-27b-unc-q8",
+        "model": "qwen3.8-27b-q8",
         "instructions": "Base inst",
         "input": [
             {"role": "developer", "content": "Dev rule"},
@@ -121,7 +132,7 @@ assert len(p6["input"]) == 1 and p6["input"][0]["role"] == "user", p6
 
 p7 = normalize_reasoning_payload(
     {
-        "model": "qwen3.8-27b-unc-q8",
+        "model": "qwen3.8-27b-q8",
         "messages": [
             {"role": "system", "content": "S1"},
             {"role": "user", "content": "U1"},
@@ -133,7 +144,7 @@ assert len(p7["messages"]) == 2 and p7["messages"][0] == {"role": "system", "con
 assert p7["messages"][1]["role"] == "user", p7
 
 def q4(extra, **kw):
-    body = {"model": "qwen4-35b-uncensored", "messages": [{"role": "user", "content": "U"}, {"role": "developer", "content": "late"}], **extra}
+    body = {"model": "qwen4-35b-example", "messages": [{"role": "user", "content": "U"}, {"role": "developer", "content": "late"}], **extra}
     return normalize_reasoning_payload(body, **kw)
 
 for sent, want in [(None, "high"), ("medium", "high"), ("max", "xhigh"), ("minimal", "low"), ("xhigh", "xhigh")]:
@@ -157,7 +168,7 @@ assert "tools" not in hosted_only and "tool_choice" not in hosted_only, hosted_o
 # Codex long-session / Multi-Agent V2: rewrite agent_* Responses items for vLLM.
 codex_hist = normalize_reasoning_payload(
     {
-        "model": "qwen4-35b-uncensored",
+        "model": "qwen4-35b-example",
         "input": [
             {"type": "message", "role": "user", "content": "ping"},
             {"type": "agent_message", "text": "prior assistant reply"},
@@ -194,7 +205,7 @@ assert codex_hist["input"][3]["content"][0]["text"] == "plan"
 # Real Fernet ciphertext must not be promoted into plaintext parts.
 fernet = normalize_reasoning_payload(
     {
-        "model": "qwen4-35b-uncensored",
+        "model": "qwen4-35b-example",
         "input": [
             {
                 "type": "agent_message",
@@ -237,7 +248,7 @@ mixed_out = [
     {"type": "input_text", "text": "synthetic probe"},
     {"type": "input_image", "image_url": PROBE_URL, "detail": "high"},
 ]
-lifted = lift_image("qwen4-35b-uncensored", mixed_out)
+lifted = lift_image("qwen4-35b-example", mixed_out)
 assert lifted["input"][1]["type"] == "function_call_output", lifted
 assert lifted["input"][1]["call_id"] == "call_img"
 assert lifted["input"][1]["id"] == "fc_out_1" and lifted["input"][1]["status"] == "completed"
@@ -252,7 +263,7 @@ assert user_parts[0]["type"] == "input_text" and "call_img" in user_parts[0]["te
 assert user_parts[1] == {"type": "input_image", "image_url": PROBE_URL, "detail": "high"}, user_parts
 
 missing_detail = lift_image(
-    "qwen4-35b-uncensored",
+    "qwen4-35b-example",
     [{"type": "input_image", "image_url": PROBE_URL}],
 )
 assert missing_detail["input"][1]["output"] == "[image moved to the following user message; 1 image part(s)]", missing_detail
@@ -262,18 +273,18 @@ assert missing_detail["input"][2]["content"][1] == {
     "detail": "auto",
 }, missing_detail
 
-string_out = lift_image("qwen4-35b-uncensored", "sunny")
+string_out = lift_image("qwen4-35b-example", "sunny")
 assert string_out["input"] == tool_image_input("sunny"), string_out
 
 text_only = [
     {"type": "input_text", "text": "Sunny"},
     {"type": "output_text", "text": "25C"},
 ]
-text_list = lift_image("qwen4-35b-uncensored", text_only)
+text_list = lift_image("qwen4-35b-example", text_only)
 assert text_list["input"] == tool_image_input(text_only), text_list
 
 image_only = lift_image(
-    "qwen4-35b-uncensored",
+    "qwen4-35b-example",
     [{"type": "input_image", "image_url": PROBE_URL, "detail": "low"}],
 )
 assert image_only["input"][1]["output"] == "[image moved to the following user message; 1 image part(s)]", image_only
@@ -281,7 +292,7 @@ assert image_only["input"][2]["content"][1]["image_url"] == PROBE_URL
 assert image_only["input"][2]["content"][1]["detail"] == "low"
 
 nested = lift_image(
-    "qwen4-35b-uncensored",
+    "qwen4-35b-example",
     [{"type": "image_url", "image_url": {"url": PROBE_URL}}],
 )
 assert nested["input"][1]["output"] == "[image moved to the following user message; 1 image part(s)]", nested
@@ -291,7 +302,7 @@ assert nested["input"][2]["content"][1] == {
     "detail": "auto",
 }, nested
 
-for untouched_model in ("qwen3.8-27b-unc-q8", "other-model"):
+for untouched_model in ("qwen3.8-27b-example", "other-model"):
     kept = lift_image(untouched_model, mixed_out)
     assert kept["input"][1]["output"][1]["type"] == "input_image", (untouched_model, kept)
     assert kept["input"][1]["output"][1]["image_url"] == PROBE_URL
@@ -300,7 +311,7 @@ for untouched_model in ("qwen3.8-27b-unc-q8", "other-model"):
 # Parallel calls: tool outputs stay adjacent; the lifted images follow the whole run.
 parallel = normalize_reasoning_payload(
     {
-        "model": "qwen4-35b-uncensored",
+        "model": "qwen4-35b-example",
         "input": [
             {"type": "function_call", "call_id": "call_a", "name": "look", "arguments": "{}"},
             {"type": "function_call", "call_id": "call_b", "name": "look", "arguments": "{}"},
@@ -432,15 +443,15 @@ from datetime import datetime, timezone
 gate_now = datetime(2026, 11, 25, 12, 0, tzinfo=timezone.utc)
 raised = False
 try:
-    gpu.check_retire_legacy_turbo_gates([FakeSb("e1", "agenthub-engineering", state="STOPPED")], "https://inference.shtrial.com/v1", "k")
+    gpu.check_retire_legacy_turbo_gates([FakeSb("e1", "agenthub-engineering", state="STOPPED")], "https://inference.example.test/v1", "k")
 except SystemExit:
     raised = True
 assert raised, "retire-legacy-turbo must refuse when engineering is not STARTED"
 
 def failing_flagship_probe(method, path, body):
     if path == "/models":
-        return 200, {"data": [{"id": "qwen3.8-27b-unc-q8"}, {"id": "inkling2-min-26b-unc-q8-128k"}]}
-    if body and body.get("model") == "inkling2-min-26b-unc-q8-128k":
+        return 200, {"data": [{"id": "qwen3.8-27b-q8"}, {"id": "inkling2-min-26b-q8-128k"}]}
+    if body and body.get("model") == "inkling2-min-26b-q8-128k":
         return 503, {"error": "down"}
     return 200, {"choices": [{"message": {"content": "OK"}}]}
 
@@ -448,18 +459,18 @@ raised = False
 try:
     gpu.check_retire_legacy_turbo_gates(
         [FakeSb("e1", "agenthub-engineering", state="STARTED", created_at="2026-11-25T01:00:00Z")],
-        "https://inference.shtrial.com/v1",
+        "https://inference.example.test/v1",
         "k",
         probe_fn=failing_flagship_probe,
         now=gate_now,
     )
 except SystemExit:
     raised = True
-assert raised, "retire-legacy-turbo must refuse when inkling2-min-26b-unc-q8-128k fails live check"
+assert raised, "retire-legacy-turbo must refuse when inkling2-min-26b-q8-128k fails live check"
 
 def passing_probe(method, path, body):
     if path == "/models":
-        return 200, {"data": [{"id": "qwen3.8-27b-unc-q8"}, {"id": "inkling2-min-26b-unc-q8-128k"}]}
+        return 200, {"data": [{"id": "qwen3.8-27b-q8"}, {"id": "inkling2-min-26b-q8-128k"}]}
     return 200, {"choices": [{"message": {"content": "OK"}}]}
 
 # Engineering must also have been up for MIN_ENGINEERING_UPTIME_HOURS: a passing live check on a young box is not enough
@@ -468,7 +479,7 @@ for label, created in [("5h59m old", "2026-11-25T06:01:00Z"), ("no createdAt", N
     try:
         gpu.check_retire_legacy_turbo_gates(
             [FakeSb("e1", "agenthub-engineering", state="STARTED", created_at=created)],
-            "https://inference.shtrial.com/v1",
+            "https://inference.example.test/v1",
             "k",
             probe_fn=passing_probe,
             now=gate_now,
@@ -480,7 +491,7 @@ for label, created in [("5h59m old", "2026-11-25T06:01:00Z"), ("no createdAt", N
 
 eng_ok = gpu.check_retire_legacy_turbo_gates(
     [FakeSb("e1", "agenthub-engineering", state="STARTED", created_at="2026-11-25T06:00:00+00:00")],
-    "https://inference.shtrial.com/v1",
+    "https://inference.example.test/v1",
     "k",
     probe_fn=passing_probe,
     now=gate_now,
@@ -496,12 +507,12 @@ rendered_site = gpu.render_caddyfile_site_block(
     "gw-tok-test",
 )
 assert "handle_path /v1/media/*" in rendered_site
-assert "comfy.shtrial.com" in rendered_site and "forward_auth 127.0.0.1:3000" in rendered_site and "rewrite * /comfy{uri}" in rendered_site
+assert "comfy.example.invalid {" in rendered_site and "inference.example.invalid {" in rendered_site and "<" not in rendered_site and "forward_auth 127.0.0.1:3000" in rendered_site and "rewrite * /comfy{uri}" in rendered_site
 assert "x-daytona-preview-token prev-tok-test" in rendered_site
 assert 'Authorization "Bearer gw-tok-test"' in rendered_site
 assert "reverse_proxy 127.0.0.1:4000" in rendered_site
-existing_caddy = "other.example.com {\n  respond \"hi\" 200\n}\n\ninference.shtrial.com {\n  respond \"old\" 200\n}\n"
-merged_caddy = gpu.upsert_caddy_site_block(existing_caddy, "inference.shtrial.com", rendered_site)
+existing_caddy = "other.example.com {\n  respond \"hi\" 200\n}\n\ninference.example.invalid {\n  respond \"old\" 200\n}\n"
+merged_caddy = gpu.upsert_caddy_site_block(existing_caddy, "inference.example.invalid", rendered_site)
 assert "other.example.com" in merged_caddy and "old" not in merged_caddy and "handle_path /v1/media/*" in merged_caddy
 
 # Spend guards: TTL is always set and capped; media boxes never adopt another sandbox or a snapshot that cannot exist
@@ -524,9 +535,29 @@ for image_key, image_spec in cat["images"].items():
     if "dockerfile" in image_spec:
         assert (pathlib.Path(gpu.__file__).parent / image_spec["dockerfile"]).is_file(), f"{image_key} dockerfile missing"
 
+# The public catalog is refused for anything that creates or routes; an overlay catalog replaces it
+import json as _cat_json, os as _os, tempfile
+try:
+    gpu.require_configured_catalog(cat)
+    raise AssertionError("the placeholder catalog must be refused")
+except SystemExit as exc:
+    assert "privacy/daytona-catalog.json" in str(exc), exc
+with tempfile.TemporaryDirectory() as overlay_dir:
+    private = _cat_json.loads(_cat_json.dumps(cat))
+    private["policy"]["gatewayAdminUrl"] = "https://inference.example.test"
+    pathlib.Path(overlay_dir, "privacy").mkdir()
+    pathlib.Path(overlay_dir, "privacy", "daytona-catalog.json").write_text(_cat_json.dumps(private), encoding="utf-8")
+    _os.environ["AGENTHUB_OVERLAY"] = overlay_dir
+    try:
+        loaded = gpu.load_catalog()
+        assert gpu.gateway_host(loaded) == "inference.example.test", loaded["policy"]
+        gpu.require_configured_catalog(loaded)
+    finally:
+        _os.environ["AGENTHUB_OVERLAY"] = "off"
+assert gpu.gateway_host(gpu.load_catalog()) == "inference.example.invalid"
+
 # Media client: server-chosen names cannot leave the output directory; the Bearer key only goes to https
 sys.path.insert(0, str(repo / "packages/media-studio/scripts"))
-import tempfile
 import daytona_media_client as mc
 
 for bad_name in ("../x.png", "..\\x.png", "/etc/passwd", "C:\\x.png", "a/b.png", "", ".hidden", "x..png"):
@@ -536,6 +567,12 @@ for bad_name in ("../x.png", "..\\x.png", "/etc/passwd", "C:\\x.png", "a/b.png",
         continue
     raise AssertionError(f"unsafe name accepted: {bad_name!r}")
 assert mc._safe_name("scene-01_v2.png", "output name") == "scene-01_v2.png"
+assert mc.DEFAULT_MEDIA_URL == mc.PLACEHOLDER_MEDIA_URL
+try:
+    mc.MediaApiClient.from_gateway(token="k")
+    raise AssertionError("an unconfigured gateway must be refused")
+except RuntimeError as exc:
+    assert "no media gateway configured" in str(exc), exc
 try:
     mc.MediaApiClient.from_gateway("http://inference.example.test/v1/media", "k")
     raise AssertionError("plain http gateway must be refused")
@@ -698,6 +735,28 @@ real_client, real_sleep = gpu.get_daytona_client, gpu.time.sleep
 gpu.time.sleep = lambda s: None
 secret_value = "hf_synthetic_secret_value_123"
 os.environ["HF_TOKEN"] = secret_value
+
+# Commands that write to a volume or the gateway stop at the placeholder catalog, before Daytona
+def no_daytona():
+    raise AssertionError("the placeholder catalog must stop the command before Daytona")
+
+gpu.get_daytona_client = no_daytona
+for command, argv in (
+    (gpu.cmd_prefill, ["prefill", "media"]),
+    (gpu.cmd_save_cache, ["save-cache", "engineering"]),
+    (gpu.cmd_reconcile, ["reconcile"]),
+):
+    try:
+        command(gpu.build_parser().parse_args(argv))
+        raise AssertionError(f"{argv[0]} must refuse the placeholder catalog")
+    except SystemExit as exc:
+        assert "privacy/daytona-catalog.json" in str(exc), (argv, exc)
+
+placeholder_load = gpu.load_catalog
+configured_catalog = placeholder_load()
+configured_catalog["policy"]["gatewayAdminUrl"] = "https://inference.example.test"
+gpu.load_catalog = lambda: configured_catalog
+
 with tempfile.TemporaryDirectory() as media_dir:
     pathlib.Path(media_dir, "models.json").write_text(_json.dumps(models_doc))
     os.environ["MEDIA_GPU_GEN_SERVER_DIR"] = media_dir
@@ -748,6 +807,7 @@ with tempfile.TemporaryDirectory() as media_dir:
     finally:
         gpu.read_secret_value = real_secret
 os.environ.pop("MEDIA_GPU_GEN_SERVER_DIR", None)
+gpu.load_catalog = placeholder_load
 gpu.get_daytona_client, gpu.time.sleep = real_client, real_sleep
 for name, mod in saved_mods.items():
     if mod is None:
@@ -801,16 +861,46 @@ try {
     } | ConvertTo-Json -Depth 10))
 
     [IO.File]::WriteAllText("$fakeHome/.codex/config.toml", "forced_login_method = `"chatgpt`"`nmodel = `"gpt-6.2-sol`"`n")
-    [IO.File]::WriteAllText("$fakeHome/.factory/settings.json", (@{ model = $null; sessionDefaultSettings = @{ model = 'custom:old-gateway-default' }; customModels = @(@{ model = 'glm-5.4-zai'; baseUrl = 'https://example.invalid/v1' }, @{ model = 'old-gateway-default'; baseUrl = 'https://inference.shtrial.com/v1' }, @{ model = 'old-gateway-unused'; baseUrl = 'https://inference.shtrial.com/v1' }) } | ConvertTo-Json -Depth 10))
-    [IO.File]::WriteAllText("$fakeHome/.grok/config.toml", "[models]`ndefault = `"grok-4`"`n`n[model.daytona-specialist]`nmodel = `"qwen3.8-27b-unc-q8`"`nname = `"Old Daytona Specialist`"`n")
+    [IO.File]::WriteAllText("$fakeHome/.factory/settings.json", (@{ model = $null; sessionDefaultSettings = @{ model = 'custom:old-gateway-default' }; customModels = @(@{ model = 'glm-5.4-zai'; baseUrl = 'https://example.invalid/v1' }, @{ model = 'old-gateway-default'; baseUrl = 'https://inference.example.test/v1' }, @{ model = 'old-gateway-unused'; baseUrl = 'https://inference.example.test/v1' }) } | ConvertTo-Json -Depth 10))
+    [IO.File]::WriteAllText("$fakeHome/.grok/config.toml", "[models]`ndefault = `"grok-4`"`n`n[model.daytona-specialist]`nmodel = `"qwen3.8-27b-q8`"`nname = `"Old Daytona Specialist`"`n")
     [IO.File]::WriteAllText("$fakeRoaming/Code - Insiders/User/chatLanguageModels.json", (@(@{ name = 'Copilot'; vendor = 'copilot' }, @{ name = 'Daytona H200'; vendor = 'customendpoint'; models = @() }) | ConvertTo-Json -Depth 10))
     [IO.File]::WriteAllText("$fakeHome/.config/kilo/kilo.jsonc", (@{ model = 'mimo/mimo-v2.6-pro'; provider = @{ mimo = @{ name = 'MiMo' } } } | ConvertTo-Json -Depth 10))
     [IO.File]::WriteAllText("$fakeHome/.cline/data/settings/providers.json", (@{ version = 1; lastUsedProvider = 'cline'; providers = @{ cline = @{ settings = @{ auth = @{ accessToken = 'tok-keep' } } } } } | ConvertTo-Json -Depth 10))
-    [IO.File]::WriteAllText("$fakeHome/.zcode/v2/provider_config.json", (@{ schemaVersion = 1; config = @{ providerOrder = @('account:zai-start-plan', 'daytona-turbo-heretic-q6'); providerConfigRules = @{ providerRules = @(@{ providerId = 'account:zai-start-plan'; config = @{ modelOrder = @('GLM-5.4') } }, @{ providerId = 'daytona-turbo-heretic-q6'; config = @{ modelOrder = @('old') } }) } } } | ConvertTo-Json -Depth 10))
+    [IO.File]::WriteAllText("$fakeHome/.zcode/v2/provider_config.json", (@{ schemaVersion = 1; config = @{ providerOrder = @('account:zai-start-plan', 'daytona-legacy-example'); providerConfigRules = @{ providerRules = @(@{ providerId = 'account:zai-start-plan'; config = @{ modelOrder = @('GLM-5.4') } }, @{ providerId = 'daytona-legacy-example'; config = @{ modelOrder = @('old') } }) } } } | ConvertTo-Json -Depth 10))
 
     $prevKey = $env:AGENTHUB_INFERENCE_KEY
     $env:AGENTHUB_INFERENCE_KEY = $sentinelKey
     try {
+        $before = @(Get-ChildItem -LiteralPath $tmpRoot -Recurse -File | Sort-Object FullName | ForEach-Object { "$($_.FullName) $((Get-FileHash -LiteralPath $_.FullName).Hash)" })
+        $publicOut = (& pwsh -NoProfile -File $syncScript -Apply -UserProfile $fakeHome -RoamingConfig $fakeRoaming -Json | Out-String)
+        Assert-True ($LASTEXITCODE -eq 0) "Sync -Apply on the placeholder registry failed: $publicOut"
+        $publicRows = @($publicOut | ConvertFrom-Json)
+        Assert-True ($publicRows.Count -gt 0 -and @($publicRows | Where-Object { $_.status -ne 'not-configured' }).Count -eq 0) "Placeholder registry must report not-configured: $publicOut"
+        $after = @(Get-ChildItem -LiteralPath $tmpRoot -Recurse -File | Sort-Object FullName | ForEach-Object { "$($_.FullName) $((Get-FileHash -LiteralPath $_.FullName).Hash)" })
+        Assert-True (($before -join "`n") -ceq ($after -join "`n")) 'Placeholder registry must not write any host config'
+
+        foreach ($launcher in @('Invoke-ClaudeQwen4.ps1', 'Invoke-CodexQwen4.ps1')) {
+            $launcherOut = (& pwsh -NoProfile -File (Join-Path $repoRoot 'scripts' $launcher) 2>&1 | Out-String)
+            Assert-True ($LASTEXITCODE -ne 0 -and $launcherOut -match 'No gateway is configured') "$launcher must refuse the placeholder registry: $launcherOut"
+        }
+
+        # A synthetic overlay, kept outside the profile so it is not part of the host files.
+        $overlayRoot = Join-Path $tmpRoot 'overlay'
+        New-Item -ItemType Directory -Force -Path (Join-Path $overlayRoot 'privacy') | Out-Null
+        $private = Get-Content -LiteralPath $specPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $private.provider.baseUrl = 'https://inference.example.test/v1'
+        $private.provider.mediaBaseUrl = 'https://inference.example.test/v1/media'
+        $private.provider.anthropicBaseUrl = 'https://inference.example.test'
+        $private.models[0].id = 'qwen4-35b-example'
+        $private.models[0].displayName = 'Qwen4 35B Example'
+        $private.legacyProviderIds = @('daytona-legacy-example')
+        [IO.File]::WriteAllText((Join-Path $overlayRoot 'privacy' 'inference-providers.json'), ($private | Select-Object schemaVersion, provider, models, legacyProviderIds | ConvertTo-Json -Depth 20))
+        $env:AGENTHUB_OVERLAY = $overlayRoot
+
+        . (Join-Path $repoRoot 'scripts' 'lib' 'RegistryOverlay.ps1')
+        $merged = Read-AgentHubRegistryDocument -RepositoryRoot $repoRoot -Name 'inference-providers.json'
+        Assert-True ($merged.provider.baseUrl -eq 'https://inference.example.test/v1' -and $merged.models[0].id -eq 'qwen4-35b-example' -and $merged.hosts.opencode) 'PowerShell overlay merge must replace provider and models and keep hosts'
+
         $applyOut = (& pwsh -NoProfile -File $syncScript -Apply -UserProfile $fakeHome -RoamingConfig $fakeRoaming -Json | Out-String)
         Assert-True ($LASTEXITCODE -eq 0) "Sync -Apply failed: $applyOut"
         Assert-True ($applyOut -notmatch [regex]::Escape($sentinelKey)) 'Sync output leaked API key'
@@ -829,15 +919,15 @@ try {
         $oc = Get-Content "$fakeHome/.config/opencode/opencode.json" -Raw -Encoding UTF8 | ConvertFrom-Json
         Assert-True ($oc.model -eq 'zai-glm-plan/glm-5.4') 'OpenCode default model changed'
         Assert-True ($oc.small_model -eq 'zai-glm-plan/glm-5.4-flash') 'OpenCode small_model changed'
-        Assert-True ($oc.providers.'agenthub-daytona'.settings.headerTimeout -eq 1200000) 'OpenCode SHTrial header timeout must survive fleet sync'
-        $im = $oc.providers.'agenthub-daytona'.models.'qwen4-35b-uncensored'
+        Assert-True ($oc.providers.'agenthub-daytona'.settings.headerTimeout -eq 1200000) 'OpenCode gateway header timeout must survive fleet sync'
+        $im = $oc.providers.'agenthub-daytona'.models.'qwen4-35b-example'
         Assert-True ($null -ne $im -and $im.limit.context -eq 262144 -and $im.limit.output -eq 32768 -and $im.limit.input -eq 229376 -and (-not $im.disabled)) 'Qwen4 context/output/disabled mismatch'
         Assert-True ($im.compatibility.reasoningField -eq 'reasoning_content') 'OpenCode must read the reasoning field the gateway streams'
-        Assert-True (@($oc.providers.'agenthub-daytona'.models.PSObject.Properties).Count -eq 1) 'OpenCode must expose exactly one SHTrial model'
+        Assert-True (@($oc.providers.'agenthub-daytona'.models.PSObject.Properties).Count -eq 1) 'OpenCode must expose exactly one gateway model'
 
         $codexCfg = Get-Content "$fakeHome/.codex/config.toml" -Raw -Encoding UTF8
         Assert-True ($codexCfg -notmatch '\[profiles\.daytona-') 'Codex config.toml must not contain inline [profiles.daytona-*]'
-        foreach ($p in @('qwen4-35b-uncensored')) {
+        foreach ($p in @('qwen4-35b-example')) {
             Assert-True (Test-Path -LiteralPath "$fakeHome/.codex/$p.config.toml") "Missing standalone Codex profile $p.config.toml"
         }
 
@@ -847,25 +937,25 @@ try {
         Assert-True ($faIds -contains 'old-gateway-default') 'Factory gateway entry still named by the custom: default must be kept'
         Assert-True ($faIds -notcontains 'old-gateway-unused') 'Stale Factory gateway entry must be pruned'
         Assert-True ($faIds -contains 'glm-5.4-zai') 'Factory entry for another endpoint must be preserved'
-        $faInk = @($fa.customModels | Where-Object { $_.model -eq 'qwen4-35b-uncensored' })
+        $faInk = @($fa.customModels | Where-Object { $_.model -eq 'qwen4-35b-example' })
         Assert-True ($faInk.Count -eq 1 -and $faInk[0].maxContextLimit -eq 262144) 'Factory Qwen4 entry must carry maxContextLimit'
         Assert-True ($faInk[0].noImageSupport -eq $false -and $faInk[0].reasoningEffort -eq 'high') 'Factory Qwen4 entry must enable image input and the registry default effort'
 
         $cl = Get-Content "$fakeHome/.cline/data/settings/providers.json" -Raw -Encoding UTF8 | ConvertFrom-Json
         Assert-True ($cl.lastUsedProvider -eq 'cline') 'Cline lastUsedProvider changed'
         Assert-True ($cl.providers.cline.settings.auth.accessToken -eq 'tok-keep') 'Cline OAuth token altered'
-        Assert-True ($cl.providers.'openai-compatible'.settings.baseUrl -eq 'https://inference.shtrial.com/v1') 'Cline openai-compatible baseUrl mismatch'
+        Assert-True ($cl.providers.'openai-compatible'.settings.baseUrl -eq 'https://inference.example.test/v1') 'Cline openai-compatible baseUrl mismatch'
 
         $grokCfg = Get-Content "$fakeHome/.grok/config.toml" -Raw -Encoding UTF8
         Assert-True ($grokCfg -notmatch '\[model\.daytona-specialist\]') 'Legacy Grok [model.daytona-specialist] must be pruned'
-        Assert-True ($grokCfg -match 'Qwen4 35B Uncensored') 'Grok display names must include the model label the registry actually serves'
+        Assert-True ($grokCfg -match 'Qwen4 35B Example') 'Grok display names must include the model label the registry actually serves'
 
         $vscCfg = Get-Content "$fakeRoaming/Code - Insiders/User/chatLanguageModels.json" -Raw -Encoding UTF8 | ConvertFrom-Json
         Assert-True (@($vscCfg | Where-Object { $_.name -eq 'Daytona H200' }).Count -eq 0) 'Legacy VS Code Daytona H200 group must be pruned'
         Assert-True (@($vscCfg | Where-Object { $_.name -eq 'Copilot' }).Count -eq 1) 'Copilot group in VS Code must be preserved'
 
         $zcCfg = Get-Content "$fakeHome/.zcode/v2/provider_config.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-        Assert-True ($zcCfg.config.providerOrder -notcontains 'daytona-turbo-heretic-q6') 'Legacy ZCode providerOrder entry must be pruned'
+        Assert-True ($zcCfg.config.providerOrder -notcontains 'daytona-legacy-example') 'Legacy ZCode providerOrder entry must be pruned'
         Assert-True ($zcCfg.config.providerOrder -contains 'account:zai-start-plan') 'ZCode account:zai-start-plan must be preserved'
         $zcModel = $zcCfg.config.modelConfigRules.providerModelRules | Where-Object { $_.providerId -eq 'agenthub-daytona' }
         Assert-True ($zcModel.config.properties.inputFormat.supportsImage -and $zcModel.config.properties.supportsToolCall) 'ZCode Qwen4 rule must declare images and tools'
@@ -877,6 +967,7 @@ try {
     }
 }
 finally {
+    $env:AGENTHUB_OVERLAY = $previousOverlay
     if (Test-Path -LiteralPath $tmpRoot) {
         Remove-Item -LiteralPath $tmpRoot -Recurse -Force -ErrorAction SilentlyContinue
     }

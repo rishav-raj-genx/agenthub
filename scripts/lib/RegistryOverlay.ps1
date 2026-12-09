@@ -11,6 +11,8 @@ them over the public document:
   mobile-scope.json      overlay products are appended to products
   mcps.json              overlay mcpServers rows are merged by id
   native-connectors.json overlay managedMarketplaces rows are merged by hostId + name
+  inference-providers.json
+                         the overlay may replace provider, models and legacyProviderIds
 
 With no overlay (a stranger's clone, CI, AGENTHUB_OVERLAY=off) the public document
 is returned unchanged. A listed property in an overlay row replaces the public
@@ -24,6 +26,7 @@ $script:AgentHubRegistryOverlayRules = @{
     'mobile-scope.json'      = @{ Append = @{ Property = 'products'; Key = @('productId') } }
     'mcps.json'              = @{ Merge = @{ Property = 'mcpServers'; Key = @('id') } }
     'native-connectors.json' = @{ Merge = @{ Property = 'managedMarketplaces'; Key = @('hostId', 'name') } }
+    'inference-providers.json' = @{ Replace = @('provider', 'models', 'legacyProviderIds') }
 }
 
 function Get-AgentHubRegistryOverlayPath {

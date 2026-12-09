@@ -96,6 +96,20 @@ without spawning Git, and finally an `agenthub-private` clone holding
 `overlay.json` beside the checkout or beside its primary checkout. Private package sources are
 rebased onto that resolved overlay root.
 
+Deployment-specific inference selections live in the overlay's `privacy/`
+folder. The public files hold `.invalid` placeholders, and nothing is written
+or routed while a host name is still a placeholder.
+
+| Overlay file | Replaces | Read by |
+| --- | --- | --- |
+| `privacy/inference-providers.json` | `provider`, `models`, `legacyProviderIds` | `sync_inference_providers.py`, the `Invoke-*Qwen4.ps1` launchers, `daytona_media_client.py` |
+| `privacy/daytona-catalog.json` | the whole `scripts/daytona-inference/catalog.json` | `scripts/daytona-inference/gpu.py` |
+| `privacy/factory-custom-models.json` | adds or replaces models by id | `Install-FactoryCustomModels.ps1` |
+| `privacy/cloud-media-routing.json` | media gateway and download URLs | `openwebui_media_lab_tool.py` |
+
+The installed-package scripts (the Factory installer and the media client) see
+the overlay only through `AGENTHUB_OVERLAY`.
+
 The overlay is gitignored, so a linked worktree under `C:\wt` never contains
 it. Sync and validate runs report the primary-checkout overlay path when
 they resolve it there. Tests that assert private-package facts use the same

@@ -10,9 +10,9 @@
 3. Rewrites Codex-only Responses input item types (`agent_message`, `agent_reasoning`)
    into portable `message` / `reasoning` items so OpenAI-compatible backends that lack
    those variants (vLLM) can deserialize long-running Codex session history.
-4. For qwen4-35b-uncensored only, lifts `input_image` / `image_url` parts out of
+4. For the qwen4-35b family only, lifts `input_image` / `image_url` parts out of
    `function_call_output` onto the following user message. vLLM accepts images on
-   user messages and rejects them inside tool outputs. Other aliases are unchanged.
+   user messages and rejects them inside tool outputs. Other families are unchanged.
    No paid-provider fallback is added.
 """
 
@@ -30,11 +30,13 @@ except Exception:  # pragma: no cover - allows standalone unit testing without l
 # Fernet tokens from OpenAI-hosted inter-agent encryption start with this prefix.
 _FERNET_PREFIX = "gAAAAA"
 
+# Keyed by model family. A served alias takes the policy of the family it starts with, so
+# quantization and variant suffixes need no entry of their own.
 REASONING_POLICY: dict[str, dict[str, Any]] = {
     # Qwen4: the template accepts low/high/xhigh and rejects medium/max; the vLLM API
     # value "none" turns thinking off. vLLM renders mid-conversation system/developer messages in
     # place, so they are not coalesced (moving them to the top would break the prefix cache).
-    "qwen4-35b-uncensored": {
+    "qwen4-35b": {
         "default": "high",
         "supported": {"none", "low", "high", "xhigh"},
         "aliases": {"off": "none", "minimal": "low", "medium": "high", "max": "xhigh"},
@@ -50,14 +52,14 @@ REASONING_POLICY: dict[str, dict[str, Any]] = {
         # vLLM rejects that shape; user-message images are the supported vision path.
         "lift_tool_result_images": True,
     },
-    "qwen3.8-27b-unc-q8": {
+    "qwen3.8-27b": {
         "default": "medium",
         "supported": {"low", "medium", "xhigh"},
         "aliases": {"high": "medium"},
         "vllm_chat_template": True,
         "normalize_codex_input_items": True,
     },
-    "inkling2-min-26b-unc-q8-128k": {
+    "inkling2-min-26b": {
         "default": "medium",
         "supported": {"low", "medium", "xhigh"},
         "aliases": {"high": "medium"},
@@ -65,6 +67,13 @@ REASONING_POLICY: dict[str, dict[str, Any]] = {
         "normalize_codex_input_items": True,
     },
 }
+
+
+def _policy_for(model_key: str) -> dict[str, Any] | None:
+    for family, policy in REASONING_POLICY.items():
+        if model_key == family or model_key.startswith(family + "-"):
+            return policy
+    return None
 
 
 def _extract_text(content: Any) -> str:
@@ -449,7 +458,7 @@ def normalize_reasoning_payload(data: dict[str, Any], call_type: str | None = No
     model = str(data.get("model") or "").strip()
     model_key = model.split("/", 1)[-1] if "/" in model else model
 
-    policy = REASONING_POLICY.get(model_key)
+    policy = _policy_for(model_key)
     if policy is None:
         return data
 
