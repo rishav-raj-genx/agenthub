@@ -1,5 +1,6 @@
 # Opt-in Codex CLI session through the AgentHub Responses-compatible gateway (Qwen4).
 # This profile keeps the user's normal CODEX_HOME, plugins, and model default intact.
+# Funding class: infra (requires_openai_auth = false; OPENAI_API_KEY cleared in child process; no PAYG fallback).
 # Gateway and model come from registry/inference-providers.json plus the private overlay.
 $ErrorActionPreference = 'Stop'
 
@@ -26,6 +27,7 @@ name = "AgentHub Qwen4 Gateway"
 base_url = "$($provider.baseUrl)"
 env_key = "AGENTHUB_INFERENCE_KEY"
 wire_api = "responses"
+requires_openai_auth = false
 
 [windows]
 sandbox = "mxc"
@@ -33,9 +35,10 @@ sandbox = "mxc"
 $expectedConfig = $expectedConfig.Trim() + [Environment]::NewLine
 # Earlier Qwen4 profiles are safe to upgrade in place. Without the [windows] sandbox, `codex exec`
 # on Windows rejects every shell command, so the model cannot read or edit anything.
-$noSandbox = $expectedConfig -replace '\r?\n\[windows\]\r?\nsandbox = "mxc"', ''
+$noRequiresAuth = $expectedConfig -replace '\r?\nrequires_openai_auth = false', ''
+$noSandbox = $noRequiresAuth -replace '\r?\n\[windows\]\r?\nsandbox = "mxc"', ''
 $noLimits = $noSandbox -replace '(?m)^model_(context_window|auto_compact_token_limit) = \d+\r?\n', ''
-$priorConfigs = @($noSandbox, $noLimits) | ForEach-Object { $_.Replace("`r`n", "`n").Trim() }
+$priorConfigs = @($noRequiresAuth, $noSandbox, $noLimits) | ForEach-Object { $_.Replace("`r`n", "`n").Trim() }
 # The retired Inkling profile, with its model name masked so any retired model matches.
 $legacyConfig = @"
 model = "retired"
@@ -53,9 +56,13 @@ function Test-RetiredProfile([string]$Normalized) {
     return ($Normalized -creplace '\Amodel = "[^"\r\n]*"', 'model = "retired"') -ceq $legacyNorm
 }
 
-$key = [Environment]::GetEnvironmentVariable('AGENTHUB_INFERENCE_KEY', 'User')
-if (-not $key) { $key = [Environment]::GetEnvironmentVariable('AGENTHUB_INFERENCE_KEY', 'Process') }
-if (-not $key) { throw 'AGENTHUB_INFERENCE_KEY is not available in the user or process environment.' }
+$keySource = 'process'
+$key = [Environment]::GetEnvironmentVariable('AGENTHUB_INFERENCE_KEY', 'Process')
+if (-not $key) {
+    $keySource = 'user'
+    $key = [Environment]::GetEnvironmentVariable('AGENTHUB_INFERENCE_KEY', 'User')
+}
+if (-not $key) { throw 'AGENTHUB_INFERENCE_KEY is not available in the process or user environment (refusing PAYG fallback).' }
 
 if (-not (Test-Path -LiteralPath $profileHome -PathType Container)) {
     New-Item -ItemType Directory -Path $profileHome -Force | Out-Null
@@ -86,13 +93,34 @@ if (Test-Path -LiteralPath $configPath -PathType Leaf) {
 
 $previousCodeXHome = [Environment]::GetEnvironmentVariable('CODEX_HOME', 'Process')
 $previousKey = [Environment]::GetEnvironmentVariable('AGENTHUB_INFERENCE_KEY', 'Process')
+$previousOpenAiKey = [Environment]::GetEnvironmentVariable('OPENAI_API_KEY', 'Process')
 try {
     $env:CODEX_HOME = $profileHome
     $env:AGENTHUB_INFERENCE_KEY = $key
+    # Explicitly clear OPENAI_API_KEY in child process so 429/outage cannot fall back to OpenAI PAYG.
+    Remove-Item Env:OPENAI_API_KEY -ErrorAction SilentlyContinue
+
+    if ($env:AGENTHUB_LAUNCHER_DRY_RUN -eq '1') {
+        $summary = [ordered]@{
+            launcher = 'Invoke-CodexQwen4'
+            fundingClass = 'infra'
+            nativeAuthPreserved = $true
+            autoPaygFallback = $false
+            keyScope = $keySource
+            codexHome = $env:CODEX_HOME
+            openAiApiKeyCleared = (-not [bool]$env:OPENAI_API_KEY)
+            inferenceKeySet = [bool]$env:AGENTHUB_INFERENCE_KEY
+            model = $model.id
+        }
+        $summary | ConvertTo-Json -Compress
+        exit 0
+    }
+
     & codex exec --ephemeral @args
     exit $LASTEXITCODE
 }
 finally {
     [Environment]::SetEnvironmentVariable('CODEX_HOME', $previousCodeXHome, 'Process')
     [Environment]::SetEnvironmentVariable('AGENTHUB_INFERENCE_KEY', $previousKey, 'Process')
+    [Environment]::SetEnvironmentVariable('OPENAI_API_KEY', $previousOpenAiKey, 'Process')
 }
