@@ -773,3 +773,139 @@ test('browser-workflows start-session.mjs fails closed without profile and does 
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('browse CLI positional tabs new/close/unknown, dialog accept, and navigate back enforce binding and ownership', async () => {
+  const ctxChrome = { binding: makeBinding('browse', 'chrome-personal'), grants: {}, agent: 'a-pos' };
+
+  // tabs new <url> -> create + verifyConnected + --browser injected
+  const tNew = classifyBrowseCli(['tabs', 'new', 'http://127.0.0.1:31321/'], ctxChrome);
+  assert.equal(tNew.ok, true);
+  assert.equal(tNew.op, 'create');
+  assert.equal(tNew.verifyConnected, true);
+  assert.equal(tNew.forwardArgs.action, 'new');
+  assert.equal(tNew.forwardArgs.url, 'http://127.0.0.1:31321/');
+  assert.equal(tNew.forwardArgs.browser, 'browse-chrome-synth-1');
+  assert.deepEqual(tNew.forwardArgv.slice(-2), ['--browser', 'browse-chrome-synth-1']);
+
+  // tabs close --tab <id> and tabs close <id> -> close requiring ownership
+  const tCloseFlag = classifyBrowseCli(['tabs', 'close', '--tab', '999'], ctxChrome);
+  assert.equal(tCloseFlag.ok, true);
+  assert.equal(tCloseFlag.op, 'close');
+  assert.deepEqual(tCloseFlag.keys, [{ key: 'tab:999', required: true }]);
+
+  const tClosePos = classifyBrowseCli(['tabs', 'close', '999'], ctxChrome);
+  assert.equal(tClosePos.ok, true);
+  assert.equal(tClosePos.op, 'close');
+  assert.deepEqual(tClosePos.keys, [{ key: 'tab:999', required: true }]);
+
+  // tabs list -> read
+  const tList = classifyBrowseCli(['tabs', 'list'], ctxChrome);
+  assert.equal(tList.ok, true);
+  assert.equal(tList.op, 'read');
+
+  // unrecognized tabs positional sub-action -> fail closed UNKNOWN_ACTION
+  const tBad = classifyBrowseCli(['tabs', 'focus', '999'], ctxChrome);
+  assert.equal(tBad.status, 'BLOCKED');
+  assert.equal(tBad.code, CODES.UNKNOWN_ACTION);
+  assert.equal(tBad.side_effects, 'none');
+
+  // positional dialog accept blocked without grant; navigate back without tab blocked
+  const dAccept = classifyBrowseCli(['dialog', 'accept', '--tab', '10'], ctxChrome);
+  assert.equal(dAccept.status, 'BLOCKED');
+  assert.equal(dAccept.code, CODES.GRANT);
+
+  const nBack = classifyBrowseCli(['navigate', 'back'], ctxChrome);
+  assert.equal(nBack.status, 'BLOCKED');
+  assert.equal(nBack.code, CODES.NOT_OWNED);
+
+  // End-to-end runCli regression with mock browse CLI:
+  // Only browse-chrome-synth-1 is connected; browse-edge-synth-2 is disconnected.
+  const tmp = makeTmpDir('guard-cli-tabs-');
+  try {
+    const routingFile = path.join(tmp, 'routing.json');
+    const lockDir = path.join(tmp, 'locks');
+    const logFile = path.join(tmp, 'browse-cli.log');
+    const mockCli = path.join(tmp, 'mock-browse.mjs');
+    fs.writeFileSync(routingFile, JSON.stringify(syntheticRoutingV1()));
+    fs.writeFileSync(mockCli, `
+import fs from 'node:fs';
+const argv = process.argv.slice(2);
+fs.appendFileSync(process.env.MOCK_CLI_LOG, JSON.stringify(argv) + '\\n');
+if (argv[0] === 'status') {
+  process.stdout.write(JSON.stringify({ connected: true, extension: { browsers: [{ id: 'browse-chrome-synth-1', connected: true }] } }) + '\\n');
+} else if (argv[0] === 'tabs' && argv[1] === 'new') {
+  process.stdout.write(JSON.stringify({ tab: 2104953012, browser: argv[argv.indexOf('--browser') + 1] }) + '\\n');
+} else if (argv[0] === 'tabs' && argv[1] === 'close') {
+  process.stdout.write(JSON.stringify({ closed: true }) + '\\n');
+}
+`);
+    const backendJson = JSON.stringify([process.execPath, mockCli]);
+    const run = async (args) => {
+      let stdout = '';
+      const code = await runCli(args, {
+        env: { ...process.env, AGENTHUB_LOCK_DIR: lockDir, MOCK_CLI_LOG: logFile },
+        out: (s) => { stdout += s; },
+        err: () => {},
+      });
+      return { code, stdout: stdout.trim(), json: JSON.parse(stdout.trim()) };
+    };
+
+    // 1. Disconnected edge profile MUST fail closed on `tabs new <url>` (never open a tab in Chrome!)
+    const edgeOpen = await run([
+      'run', '--controller', 'browse', '--profile', 'edge-work', '--agent', 'agent-a',
+      '--routing', routingFile, '--backend-json', backendJson,
+      '--', 'tabs', 'new', 'http://127.0.0.1:31321/',
+    ]);
+    assert.equal(edgeOpen.code, 3);
+    assert.equal(edgeOpen.json.status, 'BLOCKED');
+    assert.equal(edgeOpen.json.code, CODES.UNBOUND);
+    assert.equal(edgeOpen.json.side_effects, 'none');
+
+    // Verify backend saw status probe only and NEVER saw `tabs new`
+    const logAfterEdge = fs.readFileSync(logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.ok(logAfterEdge.every((a) => a[0] === 'status'), 'disconnected edge tabs new must never reach backend');
+
+    // 2. Connected chrome profile opens tab, injects --browser, and registers lease
+    const chromeOpen = await run([
+      'run', '--controller', 'browse', '--profile', 'chrome-personal', '--agent', 'agent-a',
+      '--routing', routingFile, '--backend-json', backendJson,
+      '--', 'tabs', 'new', 'http://127.0.0.1:31321/',
+    ]);
+    assert.equal(chromeOpen.code, 0);
+    assert.equal(chromeOpen.json.tab, 2104953012);
+    assert.equal(chromeOpen.json.browser, 'browse-chrome-synth-1');
+
+    const store = new LeaseStore(lockDir);
+    assert.equal(store.get('chrome-personal', 'tab:2104953012')?.owner, 'agent-a');
+
+    // 3. Unowned user tab cannot be closed via `tabs close --tab <id>`
+    const closeUnowned = await run([
+      'run', '--controller', 'browse', '--profile', 'chrome-personal', '--agent', 'agent-a',
+      '--routing', routingFile, '--backend-json', backendJson,
+      '--', 'tabs', 'close', '--tab', '999999',
+    ]);
+    assert.equal(closeUnowned.code, 3);
+    assert.equal(closeUnowned.json.code, CODES.NOT_OWNED);
+    assert.equal(closeUnowned.json.side_effects, 'none');
+
+    // 4. Competing agent-b cannot close agent-a's tab via `tabs close --tab <id>`
+    const closeOther = await run([
+      'run', '--controller', 'browse', '--profile', 'chrome-personal', '--agent', 'agent-b',
+      '--routing', routingFile, '--backend-json', backendJson,
+      '--', 'tabs', 'close', '--tab', '2104953012',
+    ]);
+    assert.equal(closeOther.code, 3);
+    assert.equal(closeOther.json.code, CODES.OWNED_BY_OTHER);
+
+    // 5. Owning agent-a can close its own tab and lease is cleared
+    const closeOwned = await run([
+      'run', '--controller', 'browse', '--profile', 'chrome-personal', '--agent', 'agent-a',
+      '--routing', routingFile, '--backend-json', backendJson,
+      '--', 'tabs', 'close', '--tab', '2104953012',
+    ]);
+    assert.equal(closeOwned.code, 0);
+    assert.equal(store.get('chrome-personal', 'tab:2104953012'), null);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

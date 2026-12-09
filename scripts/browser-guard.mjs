@@ -553,6 +553,7 @@ export function classifyBrowse(tool, rawArgs, ctx) {
     const action = args.action ?? 'navigate';
     if (!['navigate', 'back', 'forward', 'reload'].includes(action)) return blocked(CODES.UNKNOWN_ACTION, `unknown navigate action "${action}"`);
     if (args.tab === undefined || args.tab === null || args.tab === '') {
+      if (action !== 'navigate') return blocked(CODES.NOT_OWNED, `navigate ${action} needs an explicit owned tab id`);
       const mismatch = checkBrowser(args, binding, 'navigate');
       if (mismatch) return mismatch;
       const extra = args.windowOf !== undefined ? [{ key: browseOwnedKey(args.windowOf), required: true }] : [];
@@ -577,8 +578,13 @@ export function classifyBrowse(tool, rawArgs, ctx) {
     return plan({ tool, op: 'mutate', args, forwardArgs: args, keys });
   }
   if (tool === 'upload' && !grants.fileHandling) return blocked(CODES.GRANT, 'file upload needs a fileHandling grant', { grant: 'fileHandling' });
-  if (tool === 'dialog' && (args.auto || args.action === 'accept') && !grants.dialogAccept) {
-    return blocked(CODES.GRANT, 'accepting or auto-handling dialogs needs a dialogAccept grant', { grant: 'dialogAccept' });
+  if (tool === 'dialog') {
+    if (args.action !== undefined && !['status', 'dismiss', 'accept'].includes(args.action)) {
+      return blocked(CODES.UNKNOWN_ACTION, `unknown dialog action "${args.action}"`);
+    }
+    if (((args.auto && args.auto !== 'off') || args.action === 'accept') && !grants.dialogAccept) {
+      return blocked(CODES.GRANT, 'accepting or auto-handling dialogs needs a dialogAccept grant', { grant: 'dialogAccept' });
+    }
   }
   if (BROWSE_HANDOFF.has(tool)) return plan({ tool, op: 'handoff', args, forwardArgs: args, keys, exclusive: true });
   if (BROWSE_READ_TAB.has(tool)) return plan({ tool, op: 'read', args, forwardArgs: args, keys });
@@ -824,7 +830,8 @@ export function parseBrowseArgv(argv) {
   return { tool, args, positionals };
 }
 
-const BROWSE_POSITIONAL_KEY = { navigate: 'url', tabs: 'url', type: 'text', eval: 'expression', execute: 'code', fill: 'value', press: 'key', show: 'tab' };
+const BROWSE_POSITIONAL_KEY = { navigate: 'url', type: 'text', eval: 'expression', execute: 'code', fill: 'value', press: 'key', show: 'tab' };
+const BROWSE_TAB_FIRST_TOOLS = new Set(['console', 'network', 'recording', 'webmcp']);
 
 export function classifyBrowseCli(argv, ctx) {
   const { tool, args, positionals } = parseBrowseArgv(argv);
@@ -834,13 +841,52 @@ export function classifyBrowseCli(argv, ctx) {
   }
   const named = { ...args };
   delete named.__jsonObject;
-  const pk = BROWSE_POSITIONAL_KEY[tool];
-  if (positionals.length && pk && named[pk] === undefined) named[pk] = positionals.join(' ');
+  const rem = [...positionals];
+
+  if (tool === 'tabs') {
+    if (named.action === undefined && rem.length) {
+      const sub = rem.shift();
+      if (!['list', 'new', 'close'].includes(sub)) {
+        return blocked(CODES.UNKNOWN_ACTION, `unknown browse tabs sub-action "${sub}" (expected list, new, or close)`);
+      }
+      named.action = sub;
+    }
+    const effectiveAction = named.action ?? 'list';
+    if (effectiveAction === 'new' && rem.length && named.url === undefined) {
+      named.url = rem.shift();
+    } else if (effectiveAction === 'close' && rem.length && named.tab === undefined && named.tabs === undefined) {
+      named.tab = rem.shift();
+    }
+    if (rem.length) {
+      return blocked(CODES.UNKNOWN_FLAG, `unexpected positional argument "${rem[0]}" for browse tabs ${effectiveAction}`);
+    }
+  } else if (tool === 'navigate') {
+    if (named.action === undefined && rem.length && ['back', 'forward', 'reload'].includes(rem[0])) {
+      named.action = rem.shift();
+    }
+    if (rem.length && named.url === undefined) named.url = rem.join(' ');
+  } else if (tool === 'dialog') {
+    for (const p of rem) {
+      if (['accept', 'dismiss', 'status'].includes(p) && named.action === undefined) named.action = p;
+      else if (named.tab === undefined) named.tab = p;
+      else return blocked(CODES.UNKNOWN_FLAG, `unexpected positional argument "${p}" for browse dialog`);
+    }
+  } else if (BROWSE_TAB_FIRST_TOOLS.has(tool)) {
+    if (rem.length && named.tab === undefined) named.tab = rem.shift();
+    if (rem.length && named.action === undefined) named.action = rem.shift();
+  } else {
+    const pk = BROWSE_POSITIONAL_KEY[tool];
+    if (rem.length && pk && named[pk] === undefined) named[pk] = rem.join(' ');
+  }
+
   const toClassify = { ...named };
-  if (positionals.length && !pk) toClassify._ = positionals;
+  if (rem.length && !BROWSE_POSITIONAL_KEY[tool] && tool !== 'tabs' && tool !== 'navigate' && tool !== 'dialog' && !BROWSE_TAB_FIRST_TOOLS.has(tool)) {
+    toClassify._ = rem;
+  }
   const result = classifyBrowse(tool, toClassify, ctx);
   if (result.status === 'BLOCKED') return result;
-  const injected = result.forwardArgs?.browser !== undefined && argv.indexOf('--browser') === -1 && !(args.__jsonObject && args.browser !== undefined);
+  const hasBrowserFlag = argv.some((a) => a === '--browser' || a.startsWith('--browser=')) || (args.__jsonObject && args.browser !== undefined);
+  const injected = result.forwardArgs?.browser !== undefined && !hasBrowserFlag;
   let forwardArgv = [...argv];
   if (injected) {
     const jIdx = argv.indexOf('--json');
