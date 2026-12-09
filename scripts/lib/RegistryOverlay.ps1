@@ -22,11 +22,11 @@ property of the same name.
 . (Join-Path $PSScriptRoot 'CapabilityGraph.ps1')
 
 $script:AgentHubRegistryOverlayRules = @{
-    'repo-standard.json'     = @{ Replace = @('fleetRoot', 'excluded', 'repos') }
-    'mobile-scope.json'      = @{ Append = @{ Property = 'products'; Key = @('productId') } }
-    'mcps.json'              = @{ Merge = @{ Property = 'mcpServers'; Key = @('id') } }
-    'native-connectors.json' = @{ Merge = @{ Property = 'managedMarketplaces'; Key = @('hostId', 'name') } }
-    'inference-providers.json' = @{ Replace = @('provider', 'models', 'legacyProviderIds') }
+    'repo-standard.json'       = @{ Replace = @('fleetRoot', 'excluded', 'repos'); SupportedVersions = @(1, 2) }
+    'mobile-scope.json'        = @{ Append = @{ Property = 'products'; Key = @('productId') }; SupportedVersions = @(1) }
+    'mcps.json'                = @{ Merge = @{ Property = 'mcpServers'; Key = @('id') }; SupportedVersions = @(1, 2, 3, 4, 5, 6) }
+    'native-connectors.json'   = @{ Merge = @{ Property = 'managedMarketplaces'; Key = @('hostId', 'name') }; SupportedVersions = @(1) }
+    'inference-providers.json' = @{ Replace = @('provider', 'models', 'legacyProviderIds'); SupportedVersions = @(1) }
 }
 
 function Get-AgentHubRegistryOverlayPath {
@@ -60,9 +60,15 @@ function Merge-AgentHubRegistryOverlay {
     if ($null -eq $Document) { return $Document }
     $rule = $script:AgentHubRegistryOverlayRules[$Name]
     if (-not $rule) { return $Document }
+    if ($rule['SupportedVersions']) {
+        Assert-AgentHubSchemaVersion -Document $Document -DocumentName $Name -SupportedVersions $rule['SupportedVersions'] -AllowMissing
+    }
     $path = Get-AgentHubRegistryOverlayPath -RepositoryRoot $RepositoryRoot -Name $Name
     if (-not $path) { return $Document }
     $extra = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($rule['SupportedVersions']) {
+        Assert-AgentHubSchemaVersion -Document $extra -DocumentName $path -SupportedVersions $rule['SupportedVersions'] -AllowMissing
+    }
 
     if ($rule['Replace']) {
         foreach ($property in $rule['Replace']) {

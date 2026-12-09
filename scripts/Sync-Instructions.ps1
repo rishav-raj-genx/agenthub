@@ -178,6 +178,7 @@ function Get-RenderedInstructionContent {
 # Registry load
 # ---------------------------------------------------------------------------
 $agentsReg = Get-Content -LiteralPath $AgentsFile -Raw -Encoding UTF8 | ConvertFrom-Json
+Assert-AgentHubSchemaVersion -Document $agentsReg -DocumentName $AgentsFile -SupportedVersions @(1, 2) -AllowMissing
 $script:instructionPathBinding = New-AgentHubPathBindingContext -TargetUserProfile $UserProfile -InvokingUserProfile $invokingUserProfile -RegistryUserProfile (Get-AgentHubRecordedUserProfile $agentsReg) -Platform $requestedPlatform
 Import-AgentHubBoundHostCatalog -AgentsDocument $agentsReg -Context $script:instructionPathBinding | Out-Null
 

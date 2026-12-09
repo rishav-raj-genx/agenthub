@@ -1,0 +1,400 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import {
+  CuaGuard, classifyTool, normalizeTool, normalizeAllowlist, loadAllowlist, writeAllowed, buildActionArgv, boundTree,
+  overlayViolations, diffTelemetry, handleRpc, serveStdio, READ_TOOLS, WRITE_TOOLS, PINNED_BACKEND,
+} from './cua-guard.mjs';
+
+// ---- fakes ------------------------------------------------------------------------------------
+const FIXTURE_ALLOW = normalizeAllowlist({ schemaVersion: 1, apps: [{ exe: 'fixture.exe', versions: ['1.*'], classes: ['FixtureWnd'], actions: ['set_value', 'invoke', 'toggle', 'select', 'expand_collapse', 'scroll'], status: 'qualified' }] }, 'test');
+const PID = 4242; const HWND = 1001; const SNAP = 's1abc';
+
+function makeProbe(over = {}) {
+  const state = {
+    fg: { hwnd: 5000, pid: 9999, class: 'OtherWnd' }, cursor: { x: 10, y: 20 }, clip: 7, idleMs: 60000,
+    windows: [{ hwnd: HWND, pid: PID, class: 'FixtureWnd', visible: true, topmost: false }, { hwnd: 5000, pid: 9999, class: 'OtherWnd', visible: true, topmost: false }],
+    desc: { [HWND]: { found: true, hwnd: HWND, pid: PID, class: 'FixtureWnd', exe: 'fixture.exe', version: '1.2.3' } },
+    ...over,
+  };
+  return { state, snaps: 0, async snap() { this.snaps++; return structuredClone({ fg: state.fg, cursor: state.cursor, clip: state.clip, idleMs: state.idleMs, windows: state.windows }); }, async describe(h) { return state.desc[h] ?? { found: false }; }, async stop() {} };
+}
+const env = (data) => JSON.stringify({ version: '2.7', ok: true, command: 'x', data });
+function makeBackend(handler) {
+  const b = {
+    calls: [], children: 0, killed: 0, release: null, pendingResolvers: [],
+    async verify() { return { ok: true }; },
+    async run(argv, opts) {
+      b.calls.push({ argv, stdin: opts?.stdin ?? null });
+      const r = await handler(argv, opts, b);
+      return { code: 0, pid: 777, ...r };
+    },
+    async killAll() { b.killed++; for (const r of b.pendingResolvers.splice(0)) r({ code: 1, stdout: '', stderr: 'killed', pid: 777, timedOut: false }); return { killed: 1, remaining: 0 }; },
+  };
+  return b;
+}
+const defaultHandler = async (argv) => {
+  const c = argv[0];
+  if (c === 'status') return { stdout: env({ platform: 'windows', version: '1.4.0' }) };
+  if (c === 'list-windows') return { stdout: env({ windows: [{ id: 'w-1', pid: PID, hwnd: HWND, title: 't' }] }) };
+  if (c === 'list-apps') return { stdout: env({ apps: [{ name: 'fixture', pid: PID }] }) };
+  if (c === 'snapshot') return { stdout: env({ app: 'fixture', snapshot_id: SNAP, tree: { role: 'window', children: [{ role: 'textfield', ref_id: `@${SNAP}:e1` }, { role: 'button', ref_id: `@${SNAP}:e2` }] } }) };
+  return { stdout: env({ action: c, disposition: { delivery: 'delivered_verified', retry: 'unsafe' } }) };
+};
+function guardWith(over = {}) {
+  const probe = over.probe ?? makeProbe(); const backend = over.backend ?? makeBackend(defaultHandler);
+  const g = new CuaGuard({ backend, probe, allowlist: FIXTURE_ALLOW, ...over });
+  return { g, probe, backend };
+}
+const snapArgs = { pid: PID, hwnd: HWND, window_id: 'w-1', agent_id: 'a1' };
+const act = (extra = {}) => ({ pid: PID, hwnd: HWND, snapshot_id: SNAP, ref: `@${SNAP}:e1`, agent_id: 'a1', ...extra });
+async function snapshotted(over) { const x = guardWith(over); await x.g.handle('snapshot', snapArgs); return x; }
+
+// ---- classification / default deny ----------------------------------------------------------------
+test('pinned backend metadata is the verified v1.4.0 windows build', () => {
+  assert.equal(PINNED_BACKEND.version, '1.4.0');
+  assert.match(PINNED_BACKEND.exeSha256, /^[0-9a-f]{64}$/);
+  assert.match(PINNED_BACKEND.archiveSha256, /^[0-9a-f]{64}$/);
+});
+
+test('allowed read tools classify as read, write tools as write', () => {
+  for (const t of READ_TOOLS) assert.equal(classifyTool(t).kind, 'read', t);
+  for (const t of WRITE_TOOLS) assert.equal(classifyTool(t).kind, 'write', t);
+  assert.equal(normalizeTool('desktop-Set-Value'), 'set_value');
+});
+
+test('hard-blocked tools return BLOCKED/FOREGROUND_REQUIRED with side_effects none and never touch the backend', async () => {
+  const names = ['focus-window', 'focus', 'bring_to_front', 'launch', 'close-app', 'minimize', 'maximize', 'restore', 'move-window', 'resize-window',
+    'open-system-surface', 'clipboard-get', 'clipboard-set', 'clipboard-clear', 'clipboard_write', 'key', 'hotkey', 'mouse-click', 'mouse_move', 'drag', 'press',
+    'type', 'click', 'cursor-overlay', 'desktop_focus_window', 'run_script', 'batch'];
+  const { g, backend, probe } = guardWith();
+  for (const n of names) {
+    const r = await g.handle(n, { pid: PID, hwnd: HWND });
+    assert.deepEqual([r.status, r.code, r.side_effects], ['BLOCKED', 'FOREGROUND_REQUIRED', 'none'], n);
+  }
+  assert.equal(backend.calls.length, 0);
+  assert.equal(probe.snaps, 0);
+});
+
+test('unknown tools are default-deny with the same fail-closed envelope', async () => {
+  const { g, backend } = guardWith();
+  const r = await g.handle('totally_new_vendor_tool', {});
+  assert.deepEqual([r.status, r.code, r.side_effects, r.reason], ['BLOCKED', 'FOREGROUND_REQUIRED', 'none', 'unknown_tool_default_deny']);
+  assert.equal(backend.calls.length, 0);
+});
+
+test('forbidden arguments (headed, focus, coordinates, delivery_mode) are blocked before execution', async () => {
+  const { g, backend } = guardWith();
+  for (const bad of [{ headed: true }, { focus: true }, { x: 1, y: 2 }, { delivery_mode: 'foreground' }, { activate: true }, { coordinates: [1, 2] }]) {
+    const r = await g.handle('list_windows', bad);
+    assert.equal(r.status, 'BLOCKED'); assert.equal(r.code, 'FOREGROUND_REQUIRED'); assert.equal(r.reason, 'forbidden_argument');
+  }
+  const unknown = await g.handle('list_windows', { surprise: 1 });
+  assert.equal(unknown.code, 'INVALID_ARGS');
+  assert.equal(backend.calls.length, 0);
+});
+
+test('backend argv never contains --headed and every positional follows --', async () => {
+  for (const tool of WRITE_TOOLS) {
+    const argv = buildActionArgv(tool, { ref: '@s:e1', value: '--headed', mode: 'collapse', direction: 'up', amount: 99 }, 3000);
+    assert.ok(!argv.slice(0, argv.indexOf('--')).some((a) => /^--?headed$/.test(a)), tool);
+    assert.ok(argv.includes('--'), tool);
+  }
+  assert.deepEqual(buildActionArgv('scroll', { ref: '@s:e1', amount: 99 }, 1000).slice(-4), ['--amount', '20', '--', '@s:e1']);
+});
+
+// ---- read-only public default -----------------------------------------------------------------------
+test('public default (no overlay allowlist) is read-only: tools/list hides writes and writes fail closed', async () => {
+  const { g } = guardWith({ allowlist: { schemaVersion: 1, apps: [], capabilities: {} } });
+  const names = g.tools().map((t) => t.name);
+  for (const w of WRITE_TOOLS) assert.ok(!names.includes(w), w);
+  for (const r of ['list_apps', 'list_windows', 'snapshot', 'status', 'cancel']) assert.ok(names.includes(r), r);
+  await g.handle('snapshot', snapArgs);
+  const r = await g.handle('set_value', act({ value: 'x' }));
+  assert.deepEqual([r.status, r.code], ['BLOCKED', 'WRITE_NOT_ALLOWLISTED']);
+});
+
+test('missing allowlist file loads as empty; unknown schemaVersion fails before use', () => {
+  assert.deepEqual(loadAllowlist(join(tmpdir(), 'does-not-exist-cua.json')).apps, []);
+  assert.throws(() => normalizeAllowlist({ schemaVersion: 99, apps: [] }), /schemaVersion/);
+});
+
+test('allowlist matches exe + version pattern + class + action; non-qualified entries need qualification mode', () => {
+  const a = normalizeAllowlist({ schemaVersion: 1, apps: [{ exe: 'Notepad.exe', versions: ['11.*'], classes: ['Notepad'], actions: ['set_value'], status: 'qualification' }] });
+  const d = { exe: 'notepad.exe', version: '11.2.3', className: 'Notepad' };
+  assert.equal(writeAllowed(a, d, 'set_value'), false);
+  assert.equal(writeAllowed(a, d, 'set_value', { qualification: true }), true);
+  assert.equal(writeAllowed(a, d, 'invoke', { qualification: true }), false);
+  assert.equal(writeAllowed(a, { ...d, version: '10.0' }, 'set_value', { qualification: true }), false);
+  assert.equal(writeAllowed(a, { ...d, className: 'Other' }, 'set_value', { qualification: true }), false);
+});
+
+test('window_screenshot is blocked until non-activation is verified, then runs into a guard-owned temp dir', async () => {
+  const off = guardWith(); const r = await off.g.handle('window_screenshot', snapArgs);
+  assert.deepEqual([r.status, r.code, r.side_effects], ['BLOCKED', 'UNVERIFIED_NONACTIVATING', 'none']);
+  const dir = mkdtempSync(join(tmpdir(), 'cua-shot-'));
+  const on = guardWith({ windowScreenshotVerified: true, screenshotDir: dir });
+  const ok = await on.g.handle('window_screenshot', snapArgs);
+  assert.equal(ok.status, 'OK'); assert.ok(ok.path.startsWith(dir));
+  assert.deepEqual(on.backend.calls.at(-1).argv.slice(0, 2), ['screenshot', '--window-id']);
+});
+
+// ---- snapshot bounds + identity ------------------------------------------------------------------------
+test('snapshot is window-id scoped, depth bounded and node bounded', async () => {
+  const wide = { role: 'window', children: Array.from({ length: 50 }, (_, i) => ({ role: 'button', ref_id: `@${SNAP}:e${i}` })) };
+  const backend = makeBackend(async (argv) => argv[0] === 'snapshot' ? { stdout: env({ snapshot_id: SNAP, tree: wide }) } : defaultHandler(argv));
+  const { g } = guardWith({ backend, maxNodes: 10, maxDepth: 3 });
+  const r = await g.handle('snapshot', { ...snapArgs, max_depth: 50, max_nodes: 5000 });
+  assert.equal(r.status, 'OK'); assert.equal(r.data.bounded.truncated, true); assert.ok(r.data.bounded.nodes <= 10);
+  const argv = backend.calls.find((c) => c.argv[0] === 'snapshot').argv;
+  assert.equal(argv[argv.indexOf('--max-depth') + 1], '3'); assert.ok(argv.includes('--window-id'));
+  assert.equal(boundTree({ role: 'a' }, 5).truncated, false);
+});
+
+test('pid/hwnd mismatch is rejected before any backend action', async () => {
+  const { g, backend } = guardWith();
+  const r = await g.handle('snapshot', { ...snapArgs, pid: PID + 1 });
+  assert.deepEqual([r.status, r.code, r.side_effects], ['BLOCKED', 'PID_HWND_MISMATCH', 'none']);
+  assert.equal(backend.calls.length, 0);
+  const gone = await g.handle('snapshot', { ...snapArgs, hwnd: 31337 });
+  assert.equal(gone.code, 'HWND_NOT_FOUND');
+});
+
+test('backend inventory pid/hwnd conflicts with caller are rejected', async () => {
+  const backend = makeBackend(async (argv) => argv[0] === 'list-windows' ? { stdout: env({ windows: [{ id: 'w-1', pid: 1, hwnd: HWND }] }) } : defaultHandler(argv));
+  const { g } = guardWith({ backend });
+  assert.equal((await g.handle('snapshot', snapArgs)).code, 'PID_HWND_MISMATCH');
+});
+
+// ---- writes: pid+hwnd+snapshot_id ----------------------------------------------------------------------
+test('allowlisted write needs pid+hwnd+snapshot_id and delivers via stdin, with identity verified', async () => {
+  const { g, backend } = await snapshotted();
+  const r = await g.handle('set_value', act({ value: 'secret text' }));
+  assert.equal(r.status, 'OK'); assert.equal(r.verified_identity, true);
+  const call = backend.calls.at(-1);
+  assert.deepEqual(call.argv.slice(0, 1), ['set-value']); assert.ok(call.argv.includes('--stdin'));
+  assert.equal(call.stdin, 'secret text'); assert.ok(!call.argv.includes('secret text'));
+  for (const [tool, extra, cmd] of [['invoke', {}, 'click'], ['toggle', {}, 'toggle'], ['select', { value: 'a' }, 'select'], ['expand_collapse', { mode: 'collapse' }, 'collapse'], ['scroll', { direction: 'down' }, 'scroll']]) {
+    const x = await g.handle(tool, act(extra)); assert.equal(x.status, 'OK', tool); assert.equal(backend.calls.at(-1).argv[0], cmd);
+  }
+});
+
+test('writes without required identity fields are rejected', async () => {
+  const { g, backend } = await snapshotted(); const n = backend.calls.length;
+  for (const drop of ['pid', 'hwnd', 'snapshot_id']) {
+    const a = act({ value: 'v' }); delete a[drop];
+    const r = await g.handle('set_value', a);
+    assert.equal(r.code, 'INVALID_ARGS', drop); assert.equal(r.side_effects, 'none');
+  }
+  assert.equal(backend.calls.length, n);
+});
+
+test('write rejects unknown snapshot, mismatched pid/hwnd, foreign ref, and changed window identity', async () => {
+  const { g, probe, backend } = await snapshotted(); const n = backend.calls.length;
+  assert.equal((await g.handle('invoke', act({ snapshot_id: 'nope', ref: '@nope:e1' }))).code, 'SNAPSHOT_UNKNOWN');
+  assert.equal((await g.handle('invoke', act({ pid: PID + 1 }))).code, 'SNAPSHOT_MISMATCH');
+  assert.equal((await g.handle('invoke', act({ ref: '@other:e1' }))).code, 'REF_MISMATCH');
+  assert.equal((await g.handle('invoke', act({ ref: '@e1' }))).code, 'INVALID_ARGS');
+  probe.state.desc[HWND] = { ...probe.state.desc[HWND], class: 'SwappedWnd' };
+  assert.equal((await g.handle('invoke', act())).code, 'WINDOW_IDENTITY_CHANGED');
+  probe.state.desc[HWND] = { found: true, hwnd: HWND, pid: PID + 5, class: 'FixtureWnd', exe: 'fixture.exe', version: '1.0' };
+  assert.equal((await g.handle('invoke', act())).code, 'PID_HWND_MISMATCH');
+  assert.equal(backend.calls.length, n);
+});
+
+test('write for an app/version/action not in the allowlist is blocked', async () => {
+  const { g, probe, backend } = await snapshotted(); const n = backend.calls.length;
+  probe.state.desc[HWND].version = '2.0.0';
+  const r = await g.handle('invoke', act());
+  assert.deepEqual([r.status, r.code, r.side_effects], ['BLOCKED', 'WRITE_NOT_ALLOWLISTED', 'none']);
+  assert.equal(backend.calls.length, n);
+});
+
+test('backend POLICY_DENIED maps to BLOCKED/FOREGROUND_REQUIRED with no retry or headed fallback', async () => {
+  const backend = makeBackend(async (argv) => argv[0] === 'click'
+    ? { stdout: JSON.stringify({ ok: false, command: 'click', error: { code: 'POLICY_DENIED', message: 'needs headed', disposition: { delivery: 'not_delivered', retry: 'safe' } } }) }
+    : defaultHandler(argv));
+  const { g } = await snapshotted({ backend });
+  const r = await g.handle('invoke', act());
+  assert.deepEqual([r.status, r.code, r.side_effects], ['BLOCKED', 'FOREGROUND_REQUIRED', 'none']);
+  assert.equal(backend.calls.filter((c) => c.argv[0] === 'click').length, 1);
+  assert.ok(backend.calls.every((c) => !c.argv.includes('--headed')));
+});
+
+// ---- lease / human takeover ------------------------------------------------------------------------------
+test('a second controller is denied (lease conflict) before any mutation', async () => {
+  const { g, backend } = await snapshotted(); const n = backend.calls.length;
+  const r = await g.handle('snapshot', { ...snapArgs, agent_id: 'a2' });
+  assert.deepEqual([r.status, r.code, r.side_effects, r.owner], ['BLOCKED', 'LEASE_CONFLICT', 'none', 'a1']);
+  const w = await g.handle('invoke', act({ agent_id: 'a2' }));
+  assert.equal(w.status, 'BLOCKED'); assert.ok(['LEASE_CONFLICT'].includes(w.code));
+  assert.equal(backend.calls.length, n);
+});
+
+test('lease expires and another controller may then take the window', async () => {
+  let t = 1000; const { g } = guardWith({ now: () => t, leaseTtlMs: 500 });
+  await g.handle('snapshot', snapArgs); t += 600;
+  const r = await g.handle('snapshot', { ...snapArgs, agent_id: 'a2' });
+  assert.equal(r.status, 'OK');
+});
+
+test('human typing in the target app fences mutations until the human fence is explicitly released', async () => {
+  const { g, probe, backend } = await snapshotted(); const n = backend.calls.length;
+  probe.state.fg = { hwnd: HWND, pid: PID, class: 'FixtureWnd' }; probe.state.idleMs = 200;
+  const r = await g.handle('invoke', act());
+  assert.deepEqual([r.status, r.code, r.side_effects], ['BLOCKED', 'HUMAN_TAKEOVER', 'none']);
+  assert.equal(backend.calls.length, n);
+  probe.state.idleMs = 60000; // human idle again: still fenced
+  assert.equal((await g.handle('invoke', act())).code, 'HUMAN_FENCE');
+  assert.equal((await g.handle('release', { hwnd: HWND, agent_id: 'a1' })).code, 'HUMAN_FENCE');
+  assert.equal((await g.handle('release', { hwnd: HWND, agent_id: 'a1', confirm_human_released: true })).status, 'OK');
+  await g.handle('snapshot', snapArgs);
+  assert.equal((await g.handle('invoke', act())).status, 'OK');
+});
+
+test('explicit takeover fences every window and cancels in-flight work', async () => {
+  const { g } = await snapshotted();
+  const t = await g.handle('takeover', { agent_id: 'human' });
+  assert.equal(t.status, 'OK'); assert.equal(t.fence, 'HUMAN_TAKEOVER');
+  assert.equal((await g.handle('invoke', act())).code, 'HUMAN_FENCE');
+  assert.equal((await g.handle('snapshot', snapArgs)).code, 'HUMAN_FENCE');
+});
+
+// ---- cancellation fencing / timeout ----------------------------------------------------------------------------
+test('cancel kills the in-flight process and the fence/lease persist until the action has terminated', async () => {
+  const backend = makeBackend(async (argv, opts, b) => {
+    if (argv[0] === 'click') return new Promise((res) => { b.pendingResolvers.push(res); b.started = true; });
+    return defaultHandler(argv);
+  });
+  const { g } = await snapshotted({ backend });
+  const inflight = g.handle('invoke', act());
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(g.inflight.size, 1);
+  // while in flight a competing controller is denied and the owner is held
+  const rival = await g.handle('snapshot', { ...snapArgs, agent_id: 'a2' });
+  assert.equal(rival.code, 'LEASE_CONFLICT');
+  const c = await g.handle('cancel', { agent_id: 'a1' });
+  assert.equal(c.status, 'CANCELLED'); assert.equal(c.cancelled_inflight, 1); assert.equal(c.process_remaining, 0);
+  assert.equal(backend.killed, 1);
+  assert.equal(g.inflight.size, 0);
+  const done = await inflight; assert.notEqual(done.status, 'OK'); // the killed action is not reported as success
+  assert.equal(g.fences.has('*'), false); // fence from cancel dropped only after termination
+  assert.equal((await g.handle('snapshot', { ...snapArgs, agent_id: 'a2' })).status, 'OK');
+});
+
+test('fence blocks new mutations while a cancel is still waiting for the in-flight action', async () => {
+  let release;
+  const backend = makeBackend(async (argv, opts, b) => {
+    if (argv[0] === 'click') return new Promise((res) => { release = () => res({ code: 0, stdout: env({ disposition: { delivery: 'delivered_unverified' } }), pid: 777 }); });
+    return defaultHandler(argv);
+  });
+  backend.killAll = async () => ({ killed: 1, remaining: 1 }); // stubborn process: kill not yet confirmed
+  const { g } = await snapshotted({ backend });
+  const inflight = g.handle('invoke', act());
+  await new Promise((r) => setTimeout(r, 20));
+  const cancelling = g.handle('cancel', { agent_id: 'a1' });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(g.fences.get('*').reason, 'CANCELLED');
+  assert.equal((await g.handle('toggle', act())).code, 'FENCED');
+  assert.equal((await g.handle('snapshot', { ...snapArgs, agent_id: 'a2' })).code, 'FENCED');
+  release(); await inflight; const c = await cancelling;
+  assert.equal(c.status, 'CANCELLED'); assert.equal(g.fences.has('*'), false);
+});
+
+test('per-call timeout fences the window and reports TIMEOUT', async () => {
+  const backend = makeBackend(async (argv) => argv[0] === 'click' ? { code: null, stdout: '', stderr: '', timedOut: true } : defaultHandler(argv));
+  const { g } = await snapshotted({ backend });
+  const r = await g.handle('invoke', act());
+  assert.deepEqual([r.status, r.code], ['TIMEOUT', 'ACTION_TIMEOUT']);
+  assert.equal((await g.handle('invoke', act())).code, 'FENCED');
+});
+
+// ---- interference + overlay ---------------------------------------------------------------------------------------
+test('foreground/cursor/clipboard changes during a call fail the call and fence the window', async () => {
+  for (const [field, mutate, expect] of [['fg', (p) => { p.state.fg = { hwnd: HWND, pid: PID, class: 'FixtureWnd' }; }, 'foreground'], ['cursor', (p) => { p.state.cursor = { x: 99, y: 99 }; }, 'cursor'], ['clip', (p) => { p.state.clip += 1; }, 'clipboard']]) {
+    const probe = makeProbe();
+    const backend = makeBackend(async (argv) => { if (argv[0] === 'click') mutate(probe); return defaultHandler(argv); });
+    const { g } = await snapshotted({ backend, probe });
+    const r = await g.handle('invoke', act());
+    assert.equal(r.status, 'FAIL', field); assert.equal(r.code, 'INTERFERENCE_OBSERVED'); assert.ok(r.telemetry.changed.includes(expect));
+    assert.equal((await g.handle('invoke', act())).code, 'FENCED');
+  }
+  const d = diffTelemetry({ fg: { hwnd: 1 }, cursor: { x: 0, y: 0 }, clip: 1, windows: [] }, { fg: { hwnd: 1 }, cursor: { x: 0, y: 0 }, clip: 1, windows: [] });
+  assert.deepEqual(d.changed, []);
+});
+
+test('startup overlay detection aborts the guard before any tool runs', async () => {
+  const probe = makeProbe();
+  const backend = makeBackend(async (argv) => {
+    if (argv[0] === 'status') probe.state.windows = [...probe.state.windows, { hwnd: 7777, pid: 123, class: 'Cua.AgentCursorOverlay.default', visible: true, topmost: true }];
+    return defaultHandler(argv);
+  });
+  const g = new CuaGuard({ backend, probe, allowlist: FIXTURE_ALLOW });
+  const s = await g.start();
+  assert.deepEqual([s.status, s.code, s.side_effects], ['BLOCKED', 'STARTUP_OVERLAY_DETECTED', 'none']);
+  assert.equal(backend.killed, 1);
+  const r = await g.handle('list_windows', {});
+  assert.equal(r.code, 'STARTUP_OVERLAY_DETECTED');
+  assert.equal(backend.calls.filter((c) => c.argv[0] === 'list-windows').length, 0);
+});
+
+test('clean startup passes; windows owned by the backend process count as violations', async () => {
+  const { g } = guardWith(); assert.equal((await g.start()).status, 'OK');
+  const before = { windows: [{ hwnd: 1, pid: 1, class: 'A' }] };
+  const after = { windows: [{ hwnd: 1, pid: 1, class: 'A' }, { hwnd: 2, pid: 777, class: 'AnyClass' }, { hwnd: 3, pid: 5, class: 'Benign' }] };
+  assert.deepEqual(overlayViolations(before, after, 777).map((w) => w.hwnd), [2]);
+});
+
+test('overlay appearing during a call is detected, fenced and not retried', async () => {
+  const probe = makeProbe();
+  const backend = makeBackend(async (argv) => { if (argv[0] === 'list-apps') probe.state.windows = [...probe.state.windows, { hwnd: 8, pid: 2, class: 'AgentCursorOverlay', visible: true, topmost: true }]; return defaultHandler(argv); });
+  const { g } = guardWith({ backend, probe });
+  const r = await g.handle('list_apps', {});
+  assert.deepEqual([r.status, r.code], ['FAIL', 'OVERLAY_DETECTED']);
+  assert.equal(g.fences.get('*').reason, 'OVERLAY_DETECTED');
+});
+
+test('telemetry JSONL is written without titles or clipboard content', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cua-tel-')); const p = join(dir, 'tel.jsonl');
+  const { g } = guardWith({ telemetryPath: p }); await g.handle('list_windows', {});
+  const text = readFileSync(p, 'utf8'); assert.ok(existsSync(p)); assert.match(text, /"ev":"exec"/); assert.ok(!/"title"/.test(text));
+});
+
+test('state persists snapshots/leases/fences for one-shot CLI calls', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cua-state-')); const statePath = join(dir, 'state.json');
+  const a = guardWith({ statePath }); await a.g.handle('snapshot', snapArgs);
+  const b = guardWith({ statePath });
+  assert.equal((await b.g.handle('invoke', act())).status, 'OK');
+  assert.equal((await b.g.handle('snapshot', { ...snapArgs, agent_id: 'a2' })).code, 'LEASE_CONFLICT');
+});
+
+// ---- MCP protocol -----------------------------------------------------------------------------------------------------
+test('MCP: tools/list filters to the allowlist and tools/call returns the JSON result', async () => {
+  const { g } = guardWith();
+  const list = await handleRpc(g, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const names = list.result.tools.map((t) => t.name);
+  assert.ok(!names.includes('focus_window') && !names.includes('clipboard_get') && !names.includes('launch'));
+  assert.ok(list.result.tools.every((t) => t.inputSchema.additionalProperties === false));
+  const call = await handleRpc(g, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'focus-window', arguments: {} } });
+  assert.equal(call.result.isError, true);
+  assert.equal(JSON.parse(call.result.content[0].text).code, 'FOREGROUND_REQUIRED');
+  assert.equal(await handleRpc(g, { jsonrpc: '2.0', method: 'notifications/initialized' }), null);
+  assert.equal((await handleRpc(g, { jsonrpc: '2.0', id: 3, method: 'nope' })).error.code, -32601);
+});
+
+test('MCP stdio server answers requests and refuses foreground tools end to end', async () => {
+  const { g } = guardWith(); const input = new PassThrough(); const output = new PassThrough(); const lines = [];
+  output.on('data', (d) => lines.push(...String(d).split('\n').filter(Boolean)));
+  const done = serveStdio(g, input, output);
+  input.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) + '\n');
+  input.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'clipboard-get', arguments: {} } }) + '\n');
+  input.write(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_windows', arguments: {} } }) + '\n');
+  input.end(); await done;
+  const byId = Object.fromEntries(lines.map((l) => JSON.parse(l)).map((m) => [m.id, m]));
+  assert.equal(byId[1].result.serverInfo.name, 'cua-guard');
+  assert.equal(JSON.parse(byId[2].result.content[0].text).code, 'FOREGROUND_REQUIRED');
+  assert.equal(JSON.parse(byId[3].result.content[0].text).status, 'OK');
+});

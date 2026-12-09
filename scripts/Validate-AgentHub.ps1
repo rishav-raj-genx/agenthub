@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 [CmdletBinding()]
 param([string]$RepositoryRoot)
 
@@ -43,6 +43,22 @@ $pluginFormats = Read-Json (Join-Path $root 'registry\plugin-formats.json')
 
 $pluginRoot = Join-Path $root 'packages'
 $overlayRoot = Get-AgentHubOverlayRoot -RepositoryRoot $root -ReportPrimaryCheckout
+if ($overlayRoot) {
+  try { $null = Get-AgentHubOverlayManifest -OverlayRoot $overlayRoot }
+  catch { Fail $_.Exception.Message }
+}
+$schemaChecks = @(
+  @{ Doc = $capabilities; Name = 'registry/capabilities.json'; Versions = @(1, 2) }
+  @{ Doc = $mcps; Name = 'registry/mcps.json'; Versions = @(1, 2, 3, 4, 5, 6) }
+  @{ Doc = $agents; Name = 'registry/agents.json'; Versions = @(1, 2) }
+  @{ Doc = $delivery; Name = 'registry/product-video-delivery.json'; Versions = @(3) }
+  @{ Doc = $pluginFormats; Name = 'registry/plugin-formats.json'; Versions = @(1) }
+)
+foreach ($check in $schemaChecks) {
+  if ($null -eq $check.Doc) { continue }
+  try { Assert-AgentHubSchemaVersion -Document $check.Doc -DocumentName $check.Name -SupportedVersions $check.Versions -AllowMissing }
+  catch { Fail $_.Exception.Message }
+}
 $packageNames = @(Get-ChildItem -LiteralPath $pluginRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object Name | Sort-Object)
 # Public-first: private package trees must not remain under packages/.
 foreach ($packageName in $packageNames) {
@@ -413,6 +429,10 @@ foreach ($collectionError in @(Test-MediaCollectionRegistry -Delivery $delivery 
 # failure mode this guards against), and every active host must be covered or
 # explicitly exempted with a reason.
 $fleetProfile = Read-Json (Join-Path $root 'registry\fleet-profile.json')
+if ($fleetProfile) {
+  try { Assert-AgentHubSchemaVersion -Document $fleetProfile -DocumentName 'registry/fleet-profile.json' -SupportedVersions @(1, 2) -AllowMissing }
+  catch { Fail $_.Exception.Message }
+}
 $registeredHostIds = @(@($agents.activeAgents | ForEach-Object id) + @($agents.inactiveAgents | ForEach-Object id))
 foreach ($fleetRoleError in @(Test-AgentFleetRoles -Agents $agents)) { Fail $fleetRoleError }
 $knownDefaultProfiles = @($fleetProfile.autonomyProfiles.knownDefaultProfiles)
@@ -451,6 +471,8 @@ if (-not (Test-Path -LiteralPath $subagentFormatsFile)) {
   Fail "missing registry file: $subagentFormatsFile"
 } else {
   $subagentFormats = Get-Content -LiteralPath $subagentFormatsFile -Raw -Encoding UTF8 | ConvertFrom-Json
+  try { Assert-AgentHubSchemaVersion -Document $subagentFormats -DocumentName 'registry/subagent-formats.json' -SupportedVersions @(1) -AllowMissing }
+  catch { Fail $_.Exception.Message }
   $subagentHosts = @($subagentFormats.hosts)
   if ($subagentHosts.Count -eq 0) { Fail 'subagent-formats.json declares zero hosts' }
   foreach ($subagentHost in $subagentHosts) {

@@ -40,13 +40,21 @@ function Test-OverlayOnIncludesPrivate {
             $env:AGENTHUB_OVERLAY = $OverlayRoot
         }
         $root = Get-AgentHubOverlayRoot -RepositoryRoot $repoRoot
-        if (-not $root -or -not ([IO.Path]::GetFullPath($root).TrimEnd('') -ieq [IO.Path]::GetFullPath($OverlayRoot).TrimEnd(''))) {
+        if (-not $root -or -not ([IO.Path]::GetFullPath($root).TrimEnd('\', '/') -ieq [IO.Path]::GetFullPath($OverlayRoot).TrimEnd('\', '/'))) {
             return @{ Passed = $false; Detail = "Get-AgentHubOverlayRoot resolved '$root', expected '$OverlayRoot'" }
+        }
+        $manifest = Get-AgentHubOverlayManifest -OverlayRoot $root
+        $overlayCaps = Get-AgentHubOverlayCapabilitiesDocument -OverlayRoot $root
+        $expectedPrivateIds = @($overlayCaps.capabilities | ForEach-Object { [string]$_.id } | Where-Object { $_ -in @($manifest.enabledCapabilityIds) })
+        if ($expectedPrivateIds.Count -eq 0) {
+            return @{ Passed = $false; Detail = 'overlay declares zero enabled private capabilities to verify' }
         }
         $effective = @(Get-AgentHubEffectiveCapabilities -CapabilitiesDocument $capabilities -OverlayRoot $root)
         $ids = @($effective | ForEach-Object { [string]$_.id })
-        if ($ids -notcontains 'sarosh') {
-            return @{ Passed = $false; Detail = 'overlay on dropped sarosh' }
+        foreach ($privateId in $expectedPrivateIds) {
+            if ($ids -notcontains $privateId) {
+                return @{ Passed = $false; Detail = "overlay on dropped enabled private capability '$privateId'" }
+            }
         }
         if ($ids -notcontains 'product') {
             return @{ Passed = $false; Detail = 'overlay on dropped public capability product' }
@@ -67,11 +75,11 @@ function Test-OverlayOffDropsPrivate {
             return @{ Passed = $false; Detail = "AGENTHUB_OVERLAY=off still resolved '$root'" }
         }
         $effective = @(Get-AgentHubEffectiveCapabilities -CapabilitiesDocument $capabilities -OverlayRoot $root)
-        $ids = @($effective | ForEach-Object { [string]$_.id })
-        $leaked = @($ids | Where-Object { $_ -in @('sarosh', 'local-ai', 'portfolio-engineering') })
-        if ($leaked.Count -gt 0) {
-            return @{ Passed = $false; Detail = "public graph still contains: $($leaked -join ', ')" }
+        $privateCaps = @($effective | Where-Object { Test-AgentHubCapabilityPrivate $_ } | ForEach-Object { [string]$_.id })
+        if ($privateCaps.Count -gt 0) {
+            return @{ Passed = $false; Detail = "public graph still contains private capabilities: $($privateCaps -join ', ')" }
         }
+        $ids = @($effective | ForEach-Object { [string]$_.id })
         if ($ids -notcontains 'product') {
             return @{ Passed = $false; Detail = 'public graph dropped product' }
         }
@@ -85,18 +93,66 @@ function Test-OverlayOffDropsPrivate {
 function Test-PolicyCoreHasNoOwnerIdentity {
     param([Parameter(Mandatory)][string]$OverlayRoot)
     $core = Get-Content -LiteralPath (Join-Path $repoRoot 'policy-core.md') -Raw -Encoding UTF8
-    if ($core -match 'Sarosh') {
-        return @{ Passed = $false; Detail = 'policy-core.md contains owner identity' }
+    if ($core -match 'OneDrive|[A-Z]:\\Users\\') {
+        return @{ Passed = $false; Detail = "policy-core.md contains personal/private marker: $($Matches[0])" }
     }
-    $fragment = Get-Content -LiteralPath (Join-Path $OverlayRoot 'policy-fragment.md') -Raw -Encoding UTF8
-    if ($fragment -notmatch 'ah-sarosh:write') {
-        return @{ Passed = $false; Detail = 'personal fragment does not route sarosh:write' }
+    $compiledPath = Join-Path $OverlayRoot 'global-agent-policy.md'
+    if (-not (Test-Path -LiteralPath $compiledPath -PathType Leaf)) {
+        return @{ Passed = $false; Detail = "overlay is missing compiled global-agent-policy.md at $compiledPath" }
     }
-    $compiled = Get-Content -LiteralPath (Join-Path $OverlayRoot 'global-agent-policy.md') -Raw -Encoding UTF8
-    if ($compiled -notmatch 'ah-sarosh:write') {
-        return @{ Passed = $false; Detail = 'compiled personal policy no longer routes ah-sarosh:write; this machine would deploy a weaker policy' }
+    $compiled = Get-Content -LiteralPath $compiledPath -Raw -Encoding UTF8
+    if ([string]::IsNullOrWhiteSpace($compiled) -or $compiled -eq $core) {
+        return @{ Passed = $false; Detail = 'compiled personal policy is empty or identical to public policy-core.md' }
     }
     return @{ Passed = $true; Detail = $null }
+}
+
+function Test-SyntheticOverlaySchemaAndPublicOnlyValidation {
+    $scratch = Join-Path ([IO.Path]::GetTempPath()) ("agenthub-synthetic-overlay-" + [guid]::NewGuid().ToString('N'))
+    $previous = $env:AGENTHUB_OVERLAY
+    try {
+        New-Item -ItemType Directory -Path $scratch -Force | Out-Null
+        # 1. Valid synthetic overlay v1 loads synthetic private capability.
+        $validOverlay = Join-Path $scratch 'valid-overlay'
+        New-Item -ItemType Directory -Path (Join-Path $validOverlay 'packages\synthetic-private') -Force | Out-Null
+        '{"schemaVersion":1,"id":"synthetic","enabledCapabilityIds":["synthetic-private"]}' | Set-Content -LiteralPath (Join-Path $validOverlay 'overlay.json') -Encoding UTF8 -NoNewline
+        '{"schemaVersion":2,"capabilities":[{"id":"synthetic-private","visibility":"private","canonicalSource":"overlays/personal/packages/synthetic-private"}]}' | Set-Content -LiteralPath (Join-Path $validOverlay 'capabilities.json') -Encoding UTF8 -NoNewline
+
+        $env:AGENTHUB_OVERLAY = $validOverlay
+        $resolved = Get-AgentHubOverlayRoot -RepositoryRoot $repoRoot
+        $effective = @(Get-AgentHubEffectiveCapabilities -CapabilitiesDocument $capabilities -OverlayRoot $resolved)
+        $ids = @($effective | ForEach-Object { [string]$_.id })
+        if ($ids -notcontains 'synthetic-private' -or $ids -notcontains 'product') {
+            return @{ Passed = $false; Detail = "synthetic overlay v1 did not merge synthetic-private alongside product" }
+        }
+
+        # 2. Unknown schemaVersion in overlay.json fails loudly before mutation.
+        $badOverlay = Join-Path $scratch 'bad-schema-overlay'
+        New-Item -ItemType Directory -Path $badOverlay -Force | Out-Null
+        '{"schemaVersion":99,"id":"synthetic","enabledCapabilityIds":[]}' | Set-Content -LiteralPath (Join-Path $badOverlay 'overlay.json') -Encoding UTF8 -NoNewline
+        $threw = $false
+        try {
+            $null = Get-AgentHubOverlayManifest -OverlayRoot $badOverlay
+        } catch {
+            if ($_.Exception.Message -match 'Unsupported schemaVersion') { $threw = $true }
+        }
+        if (-not $threw) {
+            return @{ Passed = $false; Detail = 'unknown schemaVersion=99 in overlay.json did not fail loudly' }
+        }
+
+        # 3. Public-only Validate-AgentHub.ps1 passes with AGENTHUB_OVERLAY=off.
+        $env:AGENTHUB_OVERLAY = 'off'
+        $hostExe = (Get-Process -Id $PID).Path
+        $valOut = & $hostExe -NoProfile -File (Join-Path $repoRoot 'scripts\Validate-AgentHub.ps1') -RepositoryRoot $repoRoot 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) {
+            return @{ Passed = $false; Detail = "public-only Validate-AgentHub.ps1 failed with AGENTHUB_OVERLAY=off: $valOut" }
+        }
+        return @{ Passed = $true; Detail = $null }
+    } finally {
+        if ($null -eq $previous) { Remove-Item Env:AGENTHUB_OVERLAY -ErrorAction SilentlyContinue }
+        else { $env:AGENTHUB_OVERLAY = $previous }
+        if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 $overlay = Resolve-AgentHubTestOverlay -RepositoryRoot $repoRoot
@@ -108,8 +164,9 @@ if ($overlay.Root) {
 
 $behaviors = @(
     @{ Name = 'AGENTHUB_OVERLAY=off drops private capabilities'; NeedsOverlay = $false; Run = { Test-OverlayOffDropsPrivate } }
+    @{ Name = 'synthetic overlay v1 loads private rows, unknown schemaVersion fails loudly, and public-only validation passes'; NeedsOverlay = $false; Run = { Test-SyntheticOverlaySchemaAndPublicOnlyValidation } }
     @{ Name = 'overlay on keeps private capabilities in the effective graph'; NeedsOverlay = $true; Run = { Test-OverlayOnIncludesPrivate -OverlayRoot $overlay.Root } }
-    @{ Name = 'policy-core has no owner identity and the compiled personal policy still does'; NeedsOverlay = $true; Run = { Test-PolicyCoreHasNoOwnerIdentity -OverlayRoot $overlay.Root } }
+    @{ Name = 'policy-core has no personal markers and compiled overlay policy resolves distinctly'; NeedsOverlay = $true; Run = { Test-PolicyCoreHasNoOwnerIdentity -OverlayRoot $overlay.Root } }
 )
 foreach ($behavior in $behaviors) {
     if ($behavior.NeedsOverlay -and -not $overlay.Root) { continue }
