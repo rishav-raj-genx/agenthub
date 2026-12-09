@@ -22,16 +22,15 @@ Briefly stealing focus and restoring it afterward is still a failure. An idle pe
 
 ## Browser (BUA)
 
-- **Default:** OpenCode Browse on the operator's signed-in browser profiles (explicit profile/account binding required; missing or mismatched profiles fail closed and never silently substitute).
-- **Opt-in:** BrowserSkill (`bsk`) when the task needs visible Agent Window / shared-control workflows (`BSK_AUTO_START=0` with a capability-invoked foreground daemon when host Job Objects block daemon auto-start).
-- **Guard:** `scripts/browser-guard.mjs` enforces explicit profile binding, visible non-activating preferences, per-tab ownership leases, human-takeover fencing, safe cancellation, and pre-execution rejection of `--focus`, `focus:true`, ungranted `tab borrow`, clipboard/native-dialog auto-accept, and unknown flags.
-- **Isolated QA:** `agent-browser` / Playwright / remote sandbox — never signed-in operator profiles.
+- **Native-first for isolated QA / local previews:** when a host provides a qualified native built-in browser (e.g., an isolated preview/QA browser with foreground/tab isolation), prefer that native browser for isolated QA instead of forcing a shared MCP; keep qualified native browser extensions intact (never delete them merely to reduce counts). For hosts without a built-in browser, use `agent-browser` / Playwright / remote sandbox for isolated QA — never signed-in operator profiles.
+- **Guarded shared bridge for signed-in profiles & CLI hosts (`scripts/browser-guard.mjs`):** reserve `browser-guard` (`browse` default; `bsk` opt-in for visible Agent Window / shared-control with `BSK_AUTO_START=0` and a capability-invoked foreground daemon when host Job Objects block daemon auto-start) for existing signed-in browser profiles, cross-agent tab ownership/fencing, and CLI hosts without a built-in browser.
+- **Fail-closed enforcement:** `scripts/browser-guard.mjs` enforces explicit profile/account binding (missing or mismatched profiles fail closed and never silently substitute), visible non-activating preferences, per-tab ownership leases, human-takeover fencing, safe cancellation, and pre-execution rejection of `--focus`, `focus:true`, ungranted `tab borrow`, clipboard/native-dialog auto-accept, and unknown flags.
 - **Registry contract:** `registry/mcps.json` declares machine-readable `nonintrusive` metadata for `browse` and `browser-skill`. Per-machine routing tables stay in the private overlay.
 
 ## Desktop (CUA)
 
 - **`cua-driver` retired / blocked:** raw `cua-driver` is in `registry/mcps.json` `retiredMcpIds` and must not be registered to hosts (its MCP startup spawned `Cua.AgentCursorOverlay.default` and exposed unguarded foreground tools).
-- **Guarded local accessibility lane (`cua-guard` + pinned `agent-desktop` v1.4.0):**
+- **Guarded local accessibility lane (`cua-guard` + pinned `agent-desktop` v1.4.0):** keep `cua-guard` + `agent-desktop` for normal-local Windows CUA (read-only public default until interactive-desktop qualification promotes apps via overlay allowlist).
   - Entry point: `scripts/cua-guard.mjs` (zero-dependency stdio MCP server & CLI, registered as opt-in `on-demand-desktop` `cua-guard` in `registry/mcps.json`, `startupEnabled: false`).
   - Backend binary: pinned `agent-desktop` v1.4.0 supplied via generic `AGENTHUB_CUA_BACKEND` (verified by SHA-256 before execution; never added to `PATH`, never registered raw to any host, and never launched with `--headed`).
   - **Public default = read-only:** `list_apps`, `list_windows`, bounded window-scoped `snapshot`, `status`, `cancel` (plus `takeover`/`release`). `window_screenshot` stays blocked (`UNVERIFIED_NONACTIVATING`) until non-activating capture is verified for the host.
