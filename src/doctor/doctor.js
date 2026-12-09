@@ -6,7 +6,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { buildHostCatalog, buildProjectCatalog, createPathContext, packageRoot } from './hosts.js';
-import { commandExists, isLoopback, readMcpSource, unpinnedPackage } from './mcp.js';
+import { commandExists, commandProgram, isLoopback, readMcpSource, runnerPackage, unpinnedPackage } from './mcp.js';
+import { scrubString } from './scrub.js';
 import { listRuleFiles, listSkills, readInstructionFile } from './files.js';
 import { checkGrokMcp, inspectAutoClaw, inspectDevin, inspectZCode } from './native.js';
 
@@ -79,6 +80,7 @@ export async function runDoctor(options = {}) {
     hosts.push(inspectHost(host, ctx, env, findings, detectOnPath));
   }
   const detected = hosts.filter((h) => h.detected);
+  markSharedConfigs(detected);
 
   compareHosts(detected, findings, { instructions: !options.project });
   if (registry) compareWithRegistry(detected, registry, findings);
@@ -125,7 +127,7 @@ export async function runDoctor(options = {}) {
       high: findings.filter((f) => f.severity === 'high').length,
       warn: findings.filter((f) => f.severity === 'warn').length,
       info: findings.filter((f) => f.severity === 'info').length,
-      agents: detected.length,
+      agents: agentGroups(detected).length,
       instructionFiles: alwaysOn.instructionFiles,
       alwaysOnContext: alwaysOn.context,
     },
@@ -316,6 +318,7 @@ function inspectHost(host, ctx, env, findings, detectOnPath) {
     status: host.status,
     detected,
     detectedBy: [...markerHits, ...onPath.map((n) => `${n} on PATH`)],
+    sharesConfigWith: /** @type {string[]} */ ([]),
     mcp: {
       sources: sources.map((s) => ({ path: s.path, exists: s.exists, error: s.error, servers: s.servers.length })),
       servers,
@@ -356,7 +359,7 @@ function checkServer(host, server, ctx, env, findings) {
       'high',
       'MCP_INLINE_SECRET',
       `MCP server '${subject}' has ${withArticle(hit.kind)} written into ${hit.where}. Anything that reads, backs up or syncs this file can copy it.`,
-      `In ${server.source}, replace the value at ${hit.where} for '${subject}' with a reference to an environment variable (for example ${envNameFor(subject, hit.where)}, set in your shell profile or OS keychain, using ${host.name}'s variable syntax), then rotate the exposed value at its provider.`,
+      secretFix(host, server, hit),
     );
   }
   if (!server.enabled) return;
@@ -407,7 +410,49 @@ function expandHome(command, home) {
 
 /** @param {string | null} command */
 function commandName(command) {
-  return (command ?? '').split(/[\\/]/).pop() ?? '';
+  return commandProgram(command);
+}
+
+/**
+ * Agents that read the same MCP config file (Cursor and its CLI, OpenCode and
+ * its desktop app) are one configuration. Groups keep catalog order.
+ * @template {{ id: string, sharesConfigWith?: string[] }} T
+ * @param {T[]} hosts
+ * @returns {T[][]}
+ */
+export function agentGroups(hosts) {
+  const seen = new Set();
+  /** @type {T[][]} */
+  const groups = [];
+  for (const host of hosts) {
+    if (seen.has(host.id)) continue;
+    const members = [host, ...hosts.filter((other) => other !== host && !seen.has(other.id) && host.sharesConfigWith?.includes(other.id))];
+    for (const member of members) seen.add(member.id);
+    groups.push(members);
+  }
+  return groups;
+}
+
+/** @param {Array<{ id: string }>} group */
+function groupLabel(group) {
+  return group.length > 1 ? `${group[0].id} (shares its config with ${group.slice(1).map((h) => h.id).join(', ')})` : group[0].id;
+}
+
+/**
+ * Sets sharesConfigWith on detected hosts whose existing MCP config files are
+ * exactly the same set.
+ * @param {HostReport[]} detected
+ */
+function markSharedConfigs(detected) {
+  /** @type {Map<string, HostReport[]>} */
+  const byConfig = new Map();
+  for (const host of detected) {
+    const key = host.mcp.sources.filter((s) => s.exists).map((s) => s.path).sort().join('|');
+    if (key) byConfig.set(key, [...(byConfig.get(key) ?? []), host]);
+  }
+  for (const sharers of byConfig.values()) {
+    for (const host of sharers) host.sharesConfigWith = sharers.filter((other) => other !== host).map((other) => other.id);
+  }
 }
 
 /**
@@ -421,6 +466,8 @@ function compareHosts(hosts, findings, scope = { instructions: true }) {
   /** @type {Map<string, Map<string, string[]>>} */
   const byServer = new Map();
   /** @type {Map<string, string>} */
+  const labels = new Map();
+  /** @type {Map<string, string>} */
   const pathOf = new Map();
   for (const host of hosts) {
     const sourceKey = host.mcp.sources.filter((s) => s.exists).map((s) => s.path).join('|');
@@ -428,7 +475,10 @@ function compareHosts(hosts, findings, scope = { instructions: true }) {
       const key = server.name.toLowerCase();
       /** @type {Map<string, string[]>} */
       const fingerprints = byServer.get(key) ?? new Map();
+      // The fingerprint only decides whether two definitions are the same. What
+      // a finding prints is driftLabel: the runner and package, never arguments.
       const fp = bridgeFingerprint(server);
+      labels.set(`${key}\u0000${fp}`, driftLabel(server));
       const list = fingerprints.get(fp) ?? [];
       if (!list.some((/** @type {string} */ id) => pathOf.get(id) === sourceKey && sourceKey)) list.push(host.id);
       pathOf.set(host.id, sourceKey);
@@ -438,32 +488,35 @@ function compareHosts(hosts, findings, scope = { instructions: true }) {
   }
   for (const [name, fingerprints] of byServer) {
     if (fingerprints.size < 2) continue;
-    const groups = [...fingerprints.entries()].map(([fp, ids]) => `${ids.join(', ')} -> ${fp}`);
+    const entries = [...fingerprints.entries()].map(([fp, ids]) => ({ ids, label: labels.get(`${name}\u0000${fp}`) ?? '' }));
+    const groups = entries.map(({ ids, label }) => {
+      const same = entries.filter((other) => other.label === label).length > 1;
+      return `${ids.join(', ')} -> ${label}${same ? (label.includes('://') ? ' (URL differs)' : ' (arguments differ)') : ''}`;
+    });
     findings.push({
       severity: 'warn',
       code: 'DRIFT_SERVER_DIFFERS',
       hosts: [...fingerprints.values()].flat(),
       subject: name,
       message: `MCP server '${name}' is configured differently across agents: ${groups.join('; ')}.`,
-      fix: `Edit the '${name}' entry so it matches in: ${driftPaths(hosts, name)}. Or run \`agenthub sync --apply\` to write one definition to every host.`,
+      fix: `Edit the '${name}' entry so it matches in: ${driftPaths(hosts.filter((h) => h.mcp.servers.some((sv) => sv.name.toLowerCase() === name)), name)}.`,
     });
   }
 
-  const mcpHosts = hosts.filter((h) => h.mcp.sources.some((s) => s.exists));
-  if (mcpHosts.length > 1) {
-    for (const [name, fingerprints] of byServer) {
-      const present = new Set([...fingerprints.values()].flat());
-      const missing = mcpHosts.filter((h) => !h.mcp.servers.some((s) => s.name.toLowerCase() === name)).map((h) => h.id);
-      if (missing.length && present.size) {
-        findings.push({
-          severity: 'info',
-          code: 'DRIFT_SERVER_PARTIAL',
-          hosts: missing,
-          subject: name,
-          message: `MCP server '${name}' is set up in ${mcpHosts.length - missing.length} of ${mcpHosts.length} agents; missing from ${missing.join(', ')}.`,
-          fix: `If ${missing.join(', ')} should have it, add a '${name}' entry to: ${driftPaths(hosts.filter((h) => missing.includes(h.id)), name, true)}. Otherwise leave it host-local.`,
-        });
-      }
+  const mcpGroups = agentGroups(hosts.filter((h) => h.mcp.sources.some((s) => s.exists)));
+  if (mcpGroups.length > 1) {
+    for (const name of byServer.keys()) {
+      const missingGroups = mcpGroups.filter((g) => !g.some((h) => h.mcp.servers.some((s) => s.name.toLowerCase() === name)));
+      if (!missingGroups.length) continue;
+      const labels = missingGroups.map(groupLabel).join(', ');
+      findings.push({
+        severity: 'info',
+        code: 'DRIFT_SERVER_PARTIAL',
+        hosts: missingGroups.flat().map((h) => h.id),
+        subject: name,
+        message: `MCP server '${name}' is set up in ${mcpGroups.length - missingGroups.length} of ${mcpGroups.length} agents; missing from ${labels}.`,
+        fix: `If ${labels} should have it, add a '${name}' entry to: ${driftPaths(missingGroups.flat(), name, true)}. Otherwise leave it host-local.`,
+      });
     }
   }
 
@@ -486,7 +539,7 @@ function compareHosts(hosts, findings, scope = { instructions: true }) {
       hosts: [...versions.values()].flatMap((s) => [...s]),
       subject: 'global instructions',
       message: `Global instruction files exist in ${seenPaths.size} agents with ${versions.size} different bodies: ${[...versions.values()].map((s) => [...s].join(' = ')).join(' | ')}.`,
-      fix: `Choose one canonical policy and make these files match it: ${[...seenPaths].join(', ')}. \`agenthub sync --apply\` renders one policy into every host's file.`,
+      fix: `Choose one canonical policy and make these files match it: ${[...seenPaths].join(', ')}.`,
     });
   }
 }
@@ -500,9 +553,31 @@ function bridgeFingerprint(server) {
   if (server.transport === 'stdio') {
     const idx = server.args.findIndex((a) => /^mcp-remote(@|$)/.test(a));
     const url = idx >= 0 ? server.args.slice(idx + 1).find((a) => /^https?:\/\//.test(a)) : undefined;
-    if (url) return `http:${url.replace(/[?#].*$/, '').replace(/\/+$/, '')}`;
+    if (url) return `http:${url.replace(/[?#][\s\S]*$/, '').replace(/\/+$/, '')}`;
   }
   return server.fingerprint.replace(/^sse:/, 'http:');
+}
+
+/**
+ * What a drift finding prints for one definition: "npx some-mcp@1.2.0" for a
+ * package runner, the program for anything else, the origin for a remote
+ * server. Never the arguments, which can hold credentials.
+ * @param {import('./mcp.js').McpServer} server
+ */
+function driftLabel(server) {
+  const remote = server.transport === 'stdio'
+    ? bridgeFingerprint(server).startsWith('http:') ? bridgeFingerprint(server).slice(5) : null
+    : server.url;
+  if (remote !== null) {
+    try {
+      return new URL(remote).origin;
+    } catch {
+      return 'http (unparsed url)';
+    }
+  }
+  const runner = commandProgram(server.command).replace(/\.(exe|cmd|bat)$/i, '');
+  const spec = runnerPackage(server);
+  return [runner || server.transport, spec ? spec.slice(0, 120) : ''].filter(Boolean).join(' ');
 }
 
 /**
@@ -625,14 +700,16 @@ async function probeRemoteServers(hosts, findings, options) {
   for (const [key, hostIds] of targets) {
     const [name, url] = key.split('\u0000');
     const result = await probeOne(url, doFetch, options.probeTimeoutMs ?? 5000);
-    results.push({ server: name, url, hosts: hostIds, ...result });
+    // Reports show where a server lives, not its query string or fragment.
+    const shown = url.replace(/[?#][\s\S]*$/, '');
+    results.push({ server: name, url: shown, hosts: hostIds, ...result });
     if (result.outcome === 'open') {
       findings.push({
         severity: 'warn',
         code: 'MCP_REMOTE_UNAUTHENTICATED',
         hosts: hostIds,
         subject: name,
-        message: `MCP server '${name}' (${url}) answered an initialize request with no credentials (HTTP ${result.status}). Tool calls can still require sign-in.`,
+        message: `MCP server '${name}' (${shown}) answered an initialize request with no credentials (HTTP ${result.status}). Tool calls can still require sign-in.`,
         fix: `If '${name}' should require sign-in, edit its entry in ${[...(sources.get(key) ?? [])].join(', ') || `the MCP config of ${hostIds.join(', ')}`} to add its token as an environment variable reference under headers, then confirm tool calls ask for sign-in in the host. If it is meant to be public, no change is needed.`,
         ...(sources.get(key)?.size === 1 ? { path: [...(sources.get(key) ?? [])][0] } : {}),
       });
@@ -676,7 +753,8 @@ export async function probeOne(url, doFetch, timeoutMs) {
       void response.body?.cancel().catch(() => {});
     }
   } catch (error) {
-    return { outcome: 'error', status: null, detail: error instanceof Error ? error.message : String(error) };
+    const detail = scrubString(error instanceof Error ? error.message : String(error)).text;
+    return { outcome: 'error', status: null, detail: detail.slice(0, 200) };
   } finally {
     clearTimeout(timer);
   }
@@ -746,12 +824,51 @@ export function isDirectory(p) {
 
 /**
  * Suggested environment variable name for a secret found in an MCP config.
+ * The server name is prefixed unless the key already carries it.
  * @param {string} server
  * @param {string} where
+ * @param {string} [kind]
  */
-function envNameFor(server, where) {
-  const key = /^[A-Za-z0-9_.-]+\.([A-Za-z0-9_-]+)$/.exec(where)?.[1] ?? where;
-  return (server + '_' + key).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+export function envNameFor(server, where, kind = '') {
+  const norm = (/** @type {string} */ text) => text.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  const key = norm(
+    (/^[A-Za-z0-9_.-]+\.([A-Za-z0-9_-]+)$/.exec(where)?.[1] ??
+    /^url [?#]([^=]+)=$/.exec(where)?.[1] ??
+    (where === 'url' || /URL/.test(kind) ? 'URL' : 'TOKEN')).replace(/([a-z0-9])([A-Z])/g, '$1_$2'),
+  );
+  const name = norm(server);
+  if (!name || key === name || `_${key}_`.includes(`_${name}_`)) return key;
+  return `${name}_${key}`;
+}
+
+/**
+ * How each host writes a reference to an environment variable in its MCP
+ * config. Hosts not listed are told to use their own syntax.
+ * @type {Record<string, (name: string) => string>}
+ */
+const REFERENCE_SYNTAX = {
+  claude: (name) => '${' + name + '}',
+  cursor: (name) => '${env:' + name + '}',
+  'cursor-agent': (name) => '${env:' + name + '}',
+  vscode: (name) => '${env:' + name + '}',
+  opencode: (name) => '{env:' + name + '}',
+  'opencode-desktop': (name) => '{env:' + name + '}',
+};
+
+/**
+ * @param {import('./hosts.js').HostDescriptor} host
+ * @param {import('./mcp.js').McpServer} server
+ * @param {import('./mcp.js').SecretHit} hit
+ */
+function secretFix(host, server, hit) {
+  const name = envNameFor(server.name, hit.where, hit.kind);
+  const written = REFERENCE_SYNTAX[host.id]?.(name);
+  const syntax = written ? `using ${host.name}'s variable syntax, ${written}` : `using ${host.name}'s variable syntax`;
+  const inArgs = hit.where.startsWith('args[');
+  return (
+    `In ${server.source}, replace the value at ${hit.where} for '${server.name}' with a reference to an environment variable (for example ${name}, set in your shell profile or OS keychain, ${syntax}), then rotate the exposed value at its provider.` +
+    (inArgs && !written ? ` If ${host.name} does not expand variables in args, pass the value through the server's own environment instead.` : '')
+  );
 }
 
 /**
