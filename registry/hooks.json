@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "updatedOn": "2026-12-09",
+  "description": "Canonical versioned hook manifest (CORE-364). Records every public repository-owned hook, its trigger, owner, runtime, schemas, permissions, side effects, timeout, recursion/retry behavior, failure mode, measured latency, and fleet-wide hook hygiene rules.",
+  "policy": {
+    "noSessionStartFullRepoScan": true,
+    "noAutoStartOrScheduledTasks": true,
+    "criticalFailuresBlockVisibly": true,
+    "disallowedSessionStartPatterns": [
+      "check-config-payloads",
+      "repowise",
+      "openwiki.*--full|openwiki.*rebuild"
+    ],
+    "forbiddenHooks": [
+      {
+        "id": "opencode-console-blocking",
+        "pattern": "opencode-console",
+        "disallowBlocking": true,
+        "blockingPattern": "\"onFailure\"\\s*:\\s*\"block\"",
+        "probePaths": [
+          "{userHome}/.claude/settings.json",
+          "{userHome}/.codex/hooks.json"
+        ],
+        "reason": "opencode-console auto-injects PreToolUse/UserPromptSubmit/UserPromptExpansion hooks with onFailure:block (30s timeout) via hourly sync --refresh-agents, causing host stalls and unmanaged drift."
+      }
+    ]
+  },
+  "hooks": [
+    {
+      "id": "security-pre-push-config-payload-scanner",
+      "scope": "public",
+      "triggerEvent": "git:pre-push",
+      "canonicalOwner": "packages/security",
+      "revision": "04c37b9fa040a588f108f02b0fed8efc502e9abb",
+      "runtime": "sh + node",
+      "launchPath": "packages/security/hooks/pre-push",
+      "delegateScript": "packages/security/scripts/check-config-payloads.mjs",
+      "inputSchema": {
+        "transport": "stdin",
+        "format": "git-pre-push-ref-lines",
+        "fields": [
+          "local_ref",
+          "local_sha",
+          "remote_ref",
+          "remote_sha"
+        ]
+      },
+      "outputSchema": {
+        "transport": "stderr+exitCode",
+        "exit0": "allow-push",
+        "exitNonZero": "block-push-with-finding"
+      },
+      "permissions": [
+        "read:git-objects",
+        "exec:node",
+        "write:temp-ref-file-cleaned-on-exit"
+      ],
+      "sideEffects": "none (read-only commit tree scan; temporary stdin ref file removed by EXIT trap)",
+      "timeoutSeconds": 30,
+      "recursionAndRetry": "none (single pass per pushed ref; chains pre-push.original once if present)",
+      "failureMode": "fail-closed (missing scanner, missing node, or malware signature exits non-zero and blocks push visibly on stderr)",
+      "sessionStartRepoScan": false,
+      "measuredLatencyMs": 186,
+      "measuredOn": "2026-12-09"
+    }
+  ]
+}

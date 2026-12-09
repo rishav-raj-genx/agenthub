@@ -629,6 +629,46 @@ function Test-InvalidInstructionOwnerFails {
 $ownerCheck = Test-InvalidInstructionOwnerFails
 Report 'invalid shared instruction owner fails instead of implying coverage' $ownerCheck.Passed $ownerCheck.Detail
 
+# --- CORE-17: duplicate canonical blocks are rejected and payload footprint is reported ---
+function Test-DuplicateCanonicalPolicyBlockFailsAndPayloadReported {
+    $scratch = Join-Path $env:AGENTHUB_TEST_SCRATCH ("agenthub-dup-policy-" + [guid]::NewGuid())
+    $fixtureRoot = Join-Path $scratch 'repo'
+    $userProfile = Join-Path $scratch 'user'
+    $prevOverlay = $env:AGENTHUB_OVERLAY; $prevReq = $env:AGENTHUB_OVERLAY_REQUIRED
+    try {
+        $env:AGENTHUB_OVERLAY = 'off'
+        Remove-Item Env:AGENTHUB_OVERLAY_REQUIRED -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Path (Join-Path $fixtureRoot 'registry') -Force | Out-Null
+        $fixture = @{ activeAgents = @(
+            @{ id = 'dup-test'; name = 'Dup Test'; nativePaths = @{ instructions = '{userHome}/AGENTS.md' } }
+        ); inactiveAgents = @() }
+        $fixture | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $fixtureRoot 'registry/agents.json')
+
+        # 1. Clean single-canonical policy passes and prints PAYLOAD footprint
+        $cleanPolicy = "# Policy`n`n<!-- agenthub:canonical -->`n`nBody.`n"
+        [IO.File]::WriteAllText((Join-Path $fixtureRoot 'global-agent-policy.md'), $cleanPolicy, [System.Text.UTF8Encoding]::new($false))
+        $okRes = Invoke-SyncInstructions -ExtraArgs @('-Audit', '-RepositoryRoot', $fixtureRoot, '-UserProfile', $userProfile)
+        if ($okRes.ExitCode -ne 0 -or $okRes.Output -notmatch 'PAYLOAD:\s+bytes=\d+\s+estTokens=\d+\s+canonicalMarkers=1') {
+            return @{ Passed = $false; Detail = "clean policy did not report PAYLOAD footprint. Exit=$($okRes.ExitCode) Output=$($okRes.Output)" }
+        }
+
+        # 2. Duplicate canonical policy block fails loudly
+        $dupPolicy = "# Policy`n`n<!-- agenthub:canonical -->`n`nBody 1.`n`n<!-- agenthub:canonical -->`n`nBody 2.`n"
+        [IO.File]::WriteAllText((Join-Path $fixtureRoot 'global-agent-policy.md'), $dupPolicy, [System.Text.UTF8Encoding]::new($false))
+        $dupRes = Invoke-SyncInstructions -ExtraArgs @('-Audit', '-RepositoryRoot', $fixtureRoot, '-UserProfile', $userProfile)
+        if ($dupRes.ExitCode -eq 0 -or $dupRes.Output -notmatch 'duplicate') {
+            return @{ Passed = $false; Detail = "duplicate canonical policy block was not rejected. Exit=$($dupRes.ExitCode) Output=$($dupRes.Output)" }
+        }
+        return @{ Passed = $true; Detail = $null }
+    } finally {
+        if ($null -eq $prevOverlay) { Remove-Item Env:AGENTHUB_OVERLAY -ErrorAction SilentlyContinue } else { $env:AGENTHUB_OVERLAY = $prevOverlay }
+        if ($null -eq $prevReq) { Remove-Item Env:AGENTHUB_OVERLAY_REQUIRED -ErrorAction SilentlyContinue } else { $env:AGENTHUB_OVERLAY_REQUIRED = $prevReq }
+        if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
+    }
+}
+$dupCheck = Test-DuplicateCanonicalPolicyBlockFailsAndPayloadReported
+Report 'CORE-17: duplicate canonical policy blocks fail loudly and clean runs report PAYLOAD footprint' $dupCheck.Passed $dupCheck.Detail
+
 if ($failures.Count -gt 0) {
     Write-Host "RESULT: $($failures.Count) failed, $($reported - $failures.Count) passed" -ForegroundColor Red
     exit 1

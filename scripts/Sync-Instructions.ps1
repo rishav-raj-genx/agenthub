@@ -121,6 +121,17 @@ $PolicyBody = [System.IO.File]::ReadAllText($PolicyFile).Replace("`r`n", "`n")
 if ([string]::IsNullOrWhiteSpace($PolicyBody)) {
     throw "Canonical policy document is empty: $PolicyFile"
 }
+$CanonicalMarker = '<!-- agenthub:canonical -->'
+$CanonicalPolicyBytes = [System.Text.Encoding]::UTF8.GetByteCount($PolicyBody)
+$CanonicalPolicyEstTokens = [int][Math]::Ceiling($CanonicalPolicyBytes / 4.0)
+$CanonicalMarkerCount = ([regex]::Matches($PolicyBody, [regex]::Escape($CanonicalMarker))).Count
+if ($CanonicalMarkerCount -gt 1) {
+    throw "Canonical policy document contains duplicate '$CanonicalMarker' blocks ($CanonicalMarkerCount) in $PolicyFile. Remove duplicated policy text before syncing (CORE-17)."
+}
+$MaxPolicyBytes = 48000
+if ($CanonicalPolicyBytes -gt $MaxPolicyBytes) {
+    throw "Canonical policy document exceeds startup context ceiling ($CanonicalPolicyBytes bytes > $MaxPolicyBytes bytes, ~$CanonicalPolicyEstTokens est tokens): $PolicyFile. Move detailed tables to guidance/ or skills (CORE-17)."
+}
 
 function Write-Utf8NoBomLf {
     param([string]$Path, [string]$Content)
@@ -158,20 +169,26 @@ function Get-RenderedInstructionContent {
     )
     if (-not [string]::IsNullOrWhiteSpace($BodyTemplate)) {
         # A host with an instructionBodyTemplate (currently only Hermes) has
-        # a real deployed layout that is NOT the generic header/blank/
-        # marker/blank/body contract -- it can carry a preamble BEFORE the
-        # policy and/or place the managed marker somewhere other than right
-        # after the header. The template fully owns that layout, including
-        # marker placement, so there is no per-host special case in this
-        # function: any host with a template gets exactly one substitution
-        # of the canonical body into the placeholder, nothing more.
+        # a real deployed layout that is NOT the generic header/marker/
+        # body contract -- it can carry a preamble BEFORE the policy and/or
+        # place the managed marker somewhere other than right after the
+        # header. The template fully owns that layout, including marker
+        # placement, so there is no per-host special case in this function:
+        # any host with a template gets exactly one substitution of the
+        # canonical body into the placeholder, nothing more.
         $occurrences = ([regex]::Matches($BodyTemplate, [regex]::Escape($GlobalPolicyPlaceholder))).Count
         if ($occurrences -ne 1) {
             throw "Host '$HostId' declares nativePaths.instructionBodyTemplate but it contains $occurrences occurrences of '$GlobalPolicyPlaceholder' (expected exactly 1). Refusing to guess which one is the real insertion point."
         }
-        return $BodyTemplate.Replace($GlobalPolicyPlaceholder, $PolicyBody)
+        $rendered = $BodyTemplate.Replace($GlobalPolicyPlaceholder, $PolicyBody)
+    } else {
+        $rendered = "$Header`n`n$Marker`n`n$PolicyBody"
     }
-    return "$Header`n`n$Marker`n`n$PolicyBody"
+    $managedCount = ([regex]::Matches($rendered, [regex]::Escape($Marker))).Count
+    if ($managedCount -ne 1) {
+        throw "Rendered instructions for host '$HostId' contain $managedCount occurrences of '$Marker' (expected exactly 1). Refusing to emit duplicated managed projection (CORE-17)."
+    }
+    return $rendered
 }
 
 # ---------------------------------------------------------------------------
@@ -433,6 +450,7 @@ $counts = @{
 }
 Write-Host ("SUMMARY: current={0} drift={1} missing={2} unmanaged={3} skipped={4} updated={5} total={6} workSet={7}" -f `
     $counts.current, $counts.drift, $counts.missing, $counts.unmanaged, $counts.skipped, $counts.updated, $results.Count, $workSetCount)
+Write-Host ("PAYLOAD: bytes={0} estTokens={1} canonicalMarkers={2}" -f $CanonicalPolicyBytes, $CanonicalPolicyEstTokens, $CanonicalMarkerCount)
 Write-Host "SHARED: $($counts.shared) surfaces report their instruction owner's state."
 
 if ($hasUnmanaged) {
