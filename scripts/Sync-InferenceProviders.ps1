@@ -7,6 +7,7 @@
 param(
     [switch]$Audit,
     [switch]$Apply,
+    [switch]$AuditEnv,
     [string[]]$HostId,
     [string]$UserProfile,
     [string]$RoamingConfig,
@@ -26,6 +27,7 @@ $pyArgs = @($pyScript, '--repo-root', $repoRoot)
 if ($UserProfile) { $pyArgs += @('--user-profile', $UserProfile) }
 if ($RoamingConfig) { $pyArgs += @('--roaming-config', $RoamingConfig) }
 if ($Apply) { $pyArgs += '--apply' }
+if ($AuditEnv) { $pyArgs += '--audit-env' }
 foreach ($h in @($HostId)) {
     if (-not [string]::IsNullOrWhiteSpace($h)) { $pyArgs += @('--host', $h) }
 }

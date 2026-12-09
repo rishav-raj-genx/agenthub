@@ -1,7 +1,8 @@
 # Opt-in Claude Code session through the AgentHub Anthropic-compatible gateway.
 # Gateway and model come from registry/inference-providers.json plus the private overlay.
 # The Qwen4 backend must be available before invoking this launcher.
-# Use Claude Code's bearer-token variable for the gateway virtual key.
+# Funding class: infra (never inherits Claude subscription or Anthropic API PAYG fallback).
+# Native Claude login/settings remain untouched; ANTHROPIC_API_KEY is cleared for the child process.
 $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'lib\RegistryOverlay.ps1')
@@ -18,14 +19,39 @@ foreach ($name in $names) {
     $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
 try {
-    $key = [Environment]::GetEnvironmentVariable('AGENTHUB_INFERENCE_KEY', 'User')
-    if (-not $key) { $key = [Environment]::GetEnvironmentVariable('AGENTHUB_INFERENCE_KEY', 'Process') }
-    if (-not $key) { throw 'AGENTHUB_INFERENCE_KEY is not available in the user or process environment.' }
+    # Scoped precedence (ENV-03): Process overrides User; User scope is never mutated.
+    $keySource = 'process'
+    $key = [Environment]::GetEnvironmentVariable('AGENTHUB_INFERENCE_KEY', 'Process')
+    if (-not $key) {
+        $keySource = 'user'
+        $key = [Environment]::GetEnvironmentVariable('AGENTHUB_INFERENCE_KEY', 'User')
+    }
+    if (-not $key) {
+        throw 'AGENTHUB_INFERENCE_KEY is not available in the process or user environment (refusing PAYG fallback).'
+    }
     $env:ANTHROPIC_BASE_URL = $provider.anthropicBaseUrl
+    # Explicitly clear ANTHROPIC_API_KEY in child process so 429/outage cannot fall back to PAYG.
     Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue
     $env:ANTHROPIC_AUTH_TOKEN = $key
     $env:CLAUDE_CODE_MAX_CONTEXT_TOKENS = [string]$model.maxInputTokens
     $env:CLAUDE_CODE_MAX_OUTPUT_TOKENS = [string]$model.maxOutputTokens
+
+    if ($env:AGENTHUB_LAUNCHER_DRY_RUN -eq '1') {
+        $summary = [ordered]@{
+            launcher = 'Invoke-ClaudeQwen4'
+            fundingClass = 'infra'
+            nativeAuthPreserved = $true
+            autoPaygFallback = $false
+            keyScope = $keySource
+            anthropicBaseUrl = $env:ANTHROPIC_BASE_URL
+            anthropicApiKeyCleared = (-not [bool]$env:ANTHROPIC_API_KEY)
+            anthropicAuthTokenSet = [bool]$env:ANTHROPIC_AUTH_TOKEN
+            model = $model.id
+        }
+        $summary | ConvertTo-Json -Compress
+        exit 0
+    }
+
     & claude --bare --model $model.id --effort $model.reasoning.default @args
     exit $LASTEXITCODE
 }

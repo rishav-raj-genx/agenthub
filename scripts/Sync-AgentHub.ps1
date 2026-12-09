@@ -79,6 +79,7 @@ $McpsFile          = Join-Path $RegistryDir 'mcps.json'
 $CapabilitiesFile  = Join-Path $RegistryDir 'capabilities.json'
 $ConnectorsFile    = Join-Path $RegistryDir 'native-connectors.json'
 $GatewaysFile      = Join-Path $RegistryDir 'gateway-profiles.json'
+$HooksFile         = Join-Path $RegistryDir 'hooks.json'
 
 $resolvedTarget = Resolve-AgentHubTargetUserProfile -RepositoryRoot $RegistryRoot -RequestedUserProfile $UserProfile -InvokingUserProfile $invokingUserProfile
 if ($resolvedTarget -and -not $resolvedTarget.Equals($targetUserProfile, [StringComparison]::OrdinalIgnoreCase)) {
@@ -168,6 +169,7 @@ $connectorReg = Read-JsonFile $ConnectorsFile
 $mcpsReg      = Merge-AgentHubRegistryOverlay -Document $mcpsReg -Name 'mcps.json' -RepositoryRoot $RegistryRoot
 $connectorReg = Merge-AgentHubRegistryOverlay -Document $connectorReg -Name 'native-connectors.json' -RepositoryRoot $RegistryRoot
 $gatewayReg   = Read-JsonFile $GatewaysFile
+$hooksReg     = Read-JsonFile $HooksFile
 
 if (-not $agentsReg) { throw "Missing $AgentsFile" }
 if (-not $mcpsReg)   { throw "Missing $McpsFile" }
@@ -178,6 +180,7 @@ Assert-AgentHubSchemaVersion -Document $mcpsReg -DocumentName $McpsFile -Support
 Assert-AgentHubSchemaVersion -Document $capReg -DocumentName $CapabilitiesFile -SupportedVersions @(1, 2) -AllowMissing
 if ($connectorReg) { Assert-AgentHubSchemaVersion -Document $connectorReg -DocumentName $ConnectorsFile -SupportedVersions @(1) -AllowMissing }
 if ($gatewayReg) { Assert-AgentHubSchemaVersion -Document $gatewayReg -DocumentName $GatewaysFile -SupportedVersions @(1) -AllowMissing }
+if ($hooksReg) { Assert-AgentHubSchemaVersion -Document $hooksReg -DocumentName $HooksFile -SupportedVersions @(1) }
 
 # Retired providers cannot be restored under a different ID or npm version.
 # Check before any host writes, including apply without -Validate.
@@ -2722,8 +2725,34 @@ if ($Validate -or $Apply -or $Audit) {
         if (Test-Path -LiteralPath $f) { $null = Test-TomlParse -Path $f }
     }
 
-    # Detect re-injected opencode-console hooks in Claude/Codex hook configs
-    # without modifying unmanaged hook files.
+    # Validate versioned hook manifest (registry/hooks.json, CORE-364) and
+    # enforce deterministic hook hygiene on Claude/Codex hook configs without
+    # modifying unmanaged host files.
+    if ($hooksReg) {
+        foreach ($hookEntry in @($hooksReg.hooks)) {
+            $hid = [string]$hookEntry.id
+            foreach ($reqField in @('id', 'triggerEvent', 'canonicalOwner', 'runtime', 'launchPath', 'failureMode')) {
+                if ([string]::IsNullOrWhiteSpace([string]$hookEntry.$reqField)) {
+                    $script:validationErrors += "registry/hooks.json : hook '$hid' missing required field '$reqField'"
+                }
+            }
+            if ($hookEntry.sessionStartRepoScan -eq $true) {
+                $script:validationErrors += "registry/hooks.json : hook '$hid' declares sessionStartRepoScan=true (forbidden by CORE-364)"
+            }
+            if (-not [string]::IsNullOrWhiteSpace([string]$hookEntry.launchPath) -and (Test-Path -LiteralPath (Join-Path $RegistryRoot 'packages'))) {
+                $resolvedHookPath = Resolve-RegistryOwnedPath ([string]$hookEntry.launchPath)
+                if (-not (Test-Path -LiteralPath $resolvedHookPath -PathType Leaf)) {
+                    $script:validationErrors += "registry/hooks.json : hook '$hid' launchPath not found: $($hookEntry.launchPath)"
+                }
+            }
+        }
+    }
+
+    $disallowedSessionStartPatterns = if ($hooksReg -and $hooksReg.policy -and $hooksReg.policy.disallowedSessionStartPatterns) {
+        @($hooksReg.policy.disallowedSessionStartPatterns)
+    } else {
+        @('check-config-payloads', 'repowise', 'openwiki.*--full|openwiki.*rebuild')
+    }
     $hookProbeFiles = @(
         '{userHome}/.claude/settings.json',
         '{userHome}/.codex/hooks.json'
@@ -2738,6 +2767,20 @@ if ($Validate -or $Apply -or $Audit) {
                 hook     = 'opencode-console'
                 blocking = [bool]$isBlocking
             }
+            $script:validationErrors += "$hookFile : forbidden opencode-console hook detected (blocking=$isBlocking); remove via 'opencode-console.exe setup <host> --remove' (CORE-364)"
+        }
+        try {
+            $hookDoc = $hookText | ConvertFrom-Json
+            if ($hookDoc -and $hookDoc.PSObject.Properties['hooks'] -and $hookDoc.hooks -and $hookDoc.hooks.PSObject.Properties['SessionStart']) {
+                $ssJson = $hookDoc.hooks.SessionStart | ConvertTo-Json -Depth 10 -Compress
+                foreach ($pat in $disallowedSessionStartPatterns) {
+                    if ($ssJson -match $pat) {
+                        $script:validationErrors += "$hookFile : SessionStart hook matches disallowed full-repo-scan pattern '$pat' (CORE-364)"
+                    }
+                }
+            }
+        } catch {
+            # JSON syntax errors are already reported by Test-JsonParse or non-JSON host files.
         }
     }
 }

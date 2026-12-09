@@ -263,7 +263,16 @@ test('bsk MCP and CLI classifiers enforce --no-focus, block focus/window/borrow/
   assert.equal(classifyBskMcp('bsk_session', { action: 'open', incognito: true }, ctx).code, CODES.FOREGROUND);
   assert.equal(classifyBskMcp('bsk_session', { action: 'open', browser: 'bsk-chrome-synth-1' }, ctx).code, CODES.UNBOUND);
   assert.equal(classifyBskMcp('bsk_session', { action: 'stop', all: true }, ctx).code, CODES.NOT_OWNED);
-  assert.equal(classifyBskMcp('bsk_tabs', { action: 'select', tab_id: 5 }, ctx).code, CODES.FOREGROUND);
+  // tab select requires explicit owned tab_id + scope, blocks focus/active
+  const selMcp = classifyBskMcp('bsk_tabs', { action: 'select', tab_id: 5 }, ctx);
+  assert.equal(selMcp.ok, true);
+  assert.deepEqual(selMcp.keys, [
+    { key: 'scope:guard-edge-work-a2', required: true },
+    { key: 'tab:5', required: true },
+  ]);
+  assert.equal(classifyBskMcp('bsk_tabs', { action: 'select' }, ctx).code, CODES.NOT_OWNED);
+  assert.equal(classifyBskMcp('bsk_tabs', { action: 'select', tab_id: 5, active: true }, ctx).code, CODES.FOREGROUND);
+  assert.equal(classifyBskMcp('bsk_tabs', { action: 'select', tab_id: 5, focus: true }, ctx).code, CODES.FOREGROUND);
   assert.equal(classifyBskMcp('bsk_tabs', { action: 'create', active: true }, ctx).code, CODES.FOREGROUND);
   assert.equal(classifyBskMcp('bsk_tabs', { action: 'create' }, ctx).forwardArgs.active, false);
   assert.equal(classifyBskMcp('bsk_tabs', { action: 'borrow', tab_id: 7 }, ctx).code, CODES.GRANT);
@@ -281,7 +290,14 @@ test('bsk MCP and CLI classifiers enforce --no-focus, block focus/window/borrow/
   assert.equal(classifyBskCli(['open', 'https://example.com', '--unknown-flag'], ctx).code, CODES.UNKNOWN_FLAG);
   assert.equal(classifyBskCli(['window', 'focus'], ctx).code, CODES.FOREGROUND);
   assert.equal(classifyBskCli(['window', 'resize', '--width', '1280', '--height', '800'], ctx).ok, true);
-  assert.equal(classifyBskCli(['tab', 'select', '5'], ctx).code, CODES.FOREGROUND);
+  const selCli = classifyBskCli(['tab', 'select', '5'], ctx);
+  assert.equal(selCli.ok, true);
+  assert.deepEqual(selCli.keys, [
+    { key: 'scope:guard-edge-work-a2', required: true },
+    { key: 'tab:5', required: true },
+  ]);
+  assert.equal(classifyBskCli(['tab', 'select'], ctx).code, CODES.NOT_OWNED);
+  assert.equal(classifyBskCli(['tab', 'select', '5', '--focus'], ctx).code, CODES.FOREGROUND);
   assert.equal(classifyBskCli(['tab', 'borrow', '7'], ctx).code, CODES.GRANT);
   assert.equal(classifyBskCli(['tab', 'borrow', '7'], { ...ctx, grants: { tabBorrow: ['7'] } }).ok, true);
   assert.equal(classifyBskCli(['daemon', 'start'], ctx).code, CODES.OPERATIONAL);
@@ -907,5 +923,74 @@ if (argv[0] === 'status') {
     assert.equal(store.get('chrome-personal', 'tab:2104953012'), null);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('CORE-156: bsk tab select allows switching owned tabs in agent scope while blocking unowned, other-agent, human-fenced, and foreground focus', async () => {
+  const lockDir = makeTmpDir('guard-tab-select-');
+  try {
+    const store = new LeaseStore(lockDir);
+    const binding = makeBinding('bsk', 'edge-work');
+    const guardA = new Guard({ controller: 'bsk', binding, store, agent: 'agent-a' });
+    const guardB = new Guard({ controller: 'bsk', binding, store, agent: 'agent-b' });
+
+    const calls = [];
+    let nextTab = 76;
+    const mockSend = async (tool, args) => {
+      calls.push({ tool, args });
+      if (tool === 'bsk_session' && args.action === 'browsers') {
+        return { content: [{ type: 'text', text: JSON.stringify([{ instance_id: binding.browserId, connected: true }]) }] };
+      }
+      if (tool === 'bsk_session' && args.action === 'open') {
+        return { content: [{ type: 'text', text: JSON.stringify({ session_id: 'sess-a', tab_id: ++nextTab }) }] };
+      }
+      if (tool === 'bsk_tabs' && args.action === 'create') {
+        return { content: [{ type: 'text', text: JSON.stringify({ tab_id: ++nextTab }) }] };
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({ ok: true, selected: args.tab_id }) }] };
+    };
+
+    // Agent A opens session (tab 77) and creates a second tab (tab 78)
+    const openA = await guardA.execute('bsk_session', { action: 'open', url: 'https://a.example' }, mockSend);
+    assert.equal(openA.blocked, undefined);
+    const create2 = await guardA.execute('bsk_tabs', { action: 'create', url: 'https://b.example' }, mockSend);
+    assert.equal(create2.blocked, undefined);
+    assert.equal(store.get(binding.profileKey, 'tab:77')?.owner, 'agent-a');
+    assert.equal(store.get(binding.profileKey, 'tab:78')?.owner, 'agent-a');
+
+    // Selecting owned tabs 77 and 78 succeeds without foreground activation
+    const sel77 = await guardA.execute('bsk_tabs', { action: 'select', tab_id: 77 }, mockSend);
+    assert.equal(sel77.blocked, undefined);
+    const sel78 = await guardA.execute('bsk_tabs', { action: 'select', tab_id: 78 }, mockSend);
+    assert.equal(sel78.blocked, undefined);
+
+    // Selecting unowned/human tab 999 fails closed before reaching backend
+    const countBefore = calls.length;
+    const selUnowned = await guardA.execute('bsk_tabs', { action: 'select', tab_id: 999 }, mockSend);
+    assert.equal(selUnowned.blocked.status, 'BLOCKED');
+    assert.equal(selUnowned.blocked.code, CODES.NOT_OWNED);
+    assert.equal(selUnowned.blocked.side_effects, 'none');
+    assert.equal(calls.length, countBefore);
+
+    // Selecting with focus/active fails closed with FOREGROUND_FORBIDDEN
+    const selFocus = await guardA.execute('bsk_tabs', { action: 'select', tab_id: 77, focus: true }, mockSend);
+    assert.equal(selFocus.blocked.code, CODES.FOREGROUND);
+    assert.equal(calls.length, countBefore);
+
+    // Competing agent B (even with its own session) cannot select agent A's tab 77
+    const openB = await guardB.execute('bsk_session', { action: 'open', url: 'https://c.example' }, mockSend);
+    assert.equal(openB.blocked, undefined);
+    const countBeforeHijack = calls.length;
+    const selOther = await guardB.execute('bsk_tabs', { action: 'select', tab_id: 77 }, mockSend);
+    assert.equal(selOther.blocked.code, CODES.OWNED_BY_OTHER);
+    assert.equal(calls.length, countBeforeHijack);
+
+    // Human takeover fences tab 77 -> agent A can no longer select it
+    store.fence(binding.profileKey, 'tab:77', 'human');
+    const selFenced = await guardA.execute('bsk_tabs', { action: 'select', tab_id: 77 }, mockSend);
+    assert.equal(selFenced.blocked.code, CODES.HUMAN);
+    assert.equal(calls.length, countBeforeHijack);
+  } finally {
+    fs.rmSync(lockDir, { recursive: true, force: true });
   }
 });
