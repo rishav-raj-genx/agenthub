@@ -23,17 +23,17 @@ A windowless MCP launcher, a `delivery_mode: background` argument, UIA usage, or
 - **Default:** OpenCode Browse on the operator's signed-in browser profiles (select the profile explicitly; never silently substitute).
 - **Opt-in:** BrowserSkill (`bsk`) when the task needs Agent Window / shared-control workflows.
 - **Isolated QA:** agent-browser / Playwright / remote sandbox — never signed-in personal profiles.
-- **MCP launch:** windowless stdio proxy (no console popups). Operators commonly wrap `browse` / `bsk` / `cua-driver` with a windowless launcher.
+- **MCP launch:** windowless stdio proxy (no console popups). Operators wrap `browse` / `bsk` with a windowless launcher.
 - **Skills:** public packages describe the lanes; per-machine routing tables stay in the private overlay / local skill state.
 - Prefer browser-native DOM / protocol actions. Verify attachment, navigation, interaction, and cleanup do not activate tabs or windows.
 
 ## Desktop
 
-- **Intended local path (when enabled and allowlisted):** `cua-driver` background / UIA only (`set_value`, `invoke_menu`, no-focus `launch_app`, read-only window state). Foreground tools (`bring_to_front`, pointer click/drag, `hotkey`, agent cursor overlay, foreground `delivery_mode`) must stay unavailable in normal local mode.
-- **Not default:** agent-desktop, Windows-MCP, Terminator, native Codex computer-use on the owner's PC.
+- **Current local posture (2026-12-08):** `cua-driver` is **removed** from fleet host MCP configs and from `registry/mcps.json` pluginOnly keep-notes after focus/input theft (CORE-335 / CORE-336). Do not re-register it until a background-only allowlist is proven. The binary path may remain a directory blocker.
+- **Intended local path (only after allowlist):** `cua-driver` background / UIA only (`set_value`, `invoke_menu`, no-focus `launch_app`, read-only window state). Foreground tools (`bring_to_front`, pointer click/drag, `hotkey`, agent cursor overlay, foreground `delivery_mode`) must stay unavailable in normal local mode.
+- **Not default:** agent-desktop, Windows-MCP, Terminator, native Codex computer-use on the owner's PC. Keep Codex `notify` empty of `codex-computer-use.exe` and bundled computer-use plugins off.
 - **Foreground physical GUI** (drag, stubborn dialogs, full mouse takeover): queue one job at a time on a dedicated Windows worker (remote desktop VM). Escalate only after a verified background path fails, and never by auto-retrying headed/global input locally.
 - **Skill:** `fleet-desktop` (local/operator wiring is overlay-owned).
-- Operators who hit non-interference failures should disable the local `cua-driver` MCP and any `serve`/autostart daemon until a background-only allowlist is proven.
 
 ## Compute (lean operator host)
 

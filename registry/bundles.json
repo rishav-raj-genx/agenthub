@@ -12,7 +12,6 @@
       "recommends": [],
       "thirdParty": {
         "recommends": [
-          "superpowers",
           "remotion"
         ],
         "optional": [
@@ -20,6 +19,7 @@
         ]
       },
       "notes": [
+        "superpowers removed from recommends 2026-12-08: SessionStart run-hook.cmd fails under PowerShell hosts and booby-traps agents (CORE cleanup).",
         "Series methodology and the technical explainer are media-studio content under skills/studio (formerly skills/video) since 2026-10-21; story-series-studio and technical-storytelling were retired into it.",
         "browser-toolkit was retired by maintainer decision on 2026-10-30 and is no longer a bundle input; capture lanes now live in each repository's own tooling, and film capture comes from media-studio skills/produce/references/capture.md.",
         "media-studio is the public video pack, including live-product screencasts (Playwright WebM + Recast)."
