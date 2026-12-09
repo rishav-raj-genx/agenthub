@@ -472,8 +472,11 @@ function Test-AuditPreviewAndHookDetection {
         [IO.File]::WriteAllText($codexHooks, $codexHookRaw, [Text.UTF8Encoding]::new($false))
 
         $auditRun = Invoke-SyncAgentHub -ExtraArgs @('-Audit', '-RegistryRoot', $fixture.Root, '-UserProfile', $fixture.Profile)
-        if ($auditRun.ExitCode -ne 0) {
-            return @{ Passed = $false; Detail = "-Audit failed: $($auditRun.Output)" }
+        if ($auditRun.ExitCode -eq 0) {
+            return @{ Passed = $false; Detail = "-Audit exited 0 despite forbidden opencode-console hooks. Output: $($auditRun.Output)" }
+        }
+        if ($auditRun.Output -notmatch 'forbidden opencode-console hook detected') {
+            return @{ Passed = $false; Detail = "-Audit did not report forbidden opencode-console hook validation error. Output: $($auditRun.Output)" }
         }
         if ($auditRun.Output -notmatch 'preview: .+config\.toml \[section=\[mcp_servers\.\*\]\]' -or
             $auditRun.Output -notmatch 'preview: .+factory-mcp\.json \[section=mcpServers\]') {
