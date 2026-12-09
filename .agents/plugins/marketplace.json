@@ -20,21 +20,6 @@
       }
     },
     {
-      "name": "ah-mobile-development",
-      "source": {
-        "source": "local",
-        "path": "./packages/mobile-development"
-      },
-      "policy": {
-        "installation": "AVAILABLE",
-        "authentication": "ON_USE"
-      },
-      "category": "Developer Tools",
-      "interface": {
-        "displayName": "AgentHub Mobile Development"
-      }
-    },
-    {
       "name": "ah-media-studio",
       "source": {
         "source": "local",
@@ -47,36 +32,6 @@
       "category": "Productivity",
       "interface": {
         "displayName": "AgentHub Media Studio"
-      }
-    },
-    {
-      "name": "ah-assemblyai",
-      "source": {
-        "source": "local",
-        "path": "./packages/assemblyai"
-      },
-      "policy": {
-        "installation": "AVAILABLE",
-        "authentication": "ON_USE"
-      },
-      "category": "Developer Tools",
-      "interface": {
-        "displayName": "AgentHub AssemblyAI"
-      }
-    },
-    {
-      "name": "ah-coding-agent-dispatch",
-      "source": {
-        "source": "local",
-        "path": "./packages/coding-agent-dispatch"
-      },
-      "policy": {
-        "installation": "AVAILABLE",
-        "authentication": "ON_USE"
-      },
-      "category": "Developer Tools",
-      "interface": {
-        "displayName": "AgentHub Coding Agent Dispatch"
       }
     },
     {

@@ -81,7 +81,6 @@
     "factory": {
       "integration": "native-merge",
       "configPath": "{userHome}/.factory/settings.json",
-      "canonicalSource": "packages/coding-agent-dispatch/factory/custom-models.json",
       "schema": "factory-custom-models",
       "credentialMode": "env-reference"
     },

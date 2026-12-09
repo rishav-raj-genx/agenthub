@@ -757,7 +757,8 @@ function Resolve-WindowsHiddenStdioEntry {
 }
 
 # A stdio server bundled in this repository (packages/<cap>/...) names its
-# script with a {registryRoot} token. The registry stays portable, and every
+# script with a {registryRoot} token; one bundled in the private overlay uses
+# {overlayRoot}. The registry stays portable, and every
 # host receives an absolute path it can spawn. A bare package-relative arg is
 # not an option: hosts start stdio servers from the session's own working
 # directory (OpenCode's `local` shape has no cwd at all), which is never this
@@ -765,7 +766,14 @@ function Resolve-WindowsHiddenStdioEntry {
 # reason until 2026-09-13.
 function Expand-RegistryRootToken {
     param($Value)
-    if (-not ($Value -is [string]) -or $Value -notmatch '\{registryRoot\}') { return $Value }
+    if (-not ($Value -is [string]) -or $Value -notmatch '\{(registryRoot|overlayRoot)\}') { return $Value }
+    # {overlayRoot} names a package that ships in the private overlay. Without an
+    # overlay the token cannot resolve; the row that carries it exists only when
+    # the overlay does, so reaching this branch without one is a registry error.
+    if ($Value -match '\{overlayRoot\}') {
+        if (-not $overlayRoot) { throw "Registry value '$Value' uses {overlayRoot}, but no private overlay is resolved." }
+        $Value = $Value.Replace('{overlayRoot}', $overlayRoot)
+    }
     return [System.IO.Path]::GetFullPath($Value.Replace('{registryRoot}', $RegistryRoot))
 }
 

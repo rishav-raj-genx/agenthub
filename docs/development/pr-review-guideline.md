@@ -14,8 +14,9 @@ reviewer, service, dispatcher or provider to satisfy this guideline.
 
 - Use the code-review services the repository already has: for example a
   hosted AI reviewer connected to the repository, or AgentHub's local
-  ready-only reviewer ([runbooks/pr-review.md](../runbooks/pr-review.md)),
-  which obeys the same rules for AgentHub pull requests.
+  ready-only reviewer (the dispatch plugin's reviewer, kept in the private
+  overlay with its runbook), which obeys the same rules for AgentHub pull
+  requests.
 - Authors open PRs as draft and mark them ready (`gh pr ready`) when the work
   and its tests are done; that is what starts the review (matches the global
   policy's Handoff section).
@@ -144,8 +145,6 @@ Track on a sample of PRs from several repositories: every ready PR reviewed once
 
 ## Related
 
-- [runbooks/pr-review.md](../runbooks/pr-review.md) — operating AgentHub's
-  local ready-only reviewer.
 - [repo-standard.md](./repo-standard.md) — the fleet repository standard the
   `AGENTS.md` section above must fit into.
 - `docs/architecture/portfolio-standard.md` — product standard the

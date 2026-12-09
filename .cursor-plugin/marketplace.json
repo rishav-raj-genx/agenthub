@@ -13,24 +13,9 @@
       "description": "Audit product experiences, turn findings into designs, build and verify scoped changes, and prepare reliable demos."
     },
     {
-      "name": "ah-mobile-development",
-      "source": "packages/mobile-development",
-      "description": "Plan mobile development, then drive real iPhones and Android devices with Mobile MCP, emulators and simulators with Appium, and iOS builds in an on-demand macOS VM, each started only when a task needs it."
-    },
-    {
       "name": "ah-media-studio",
       "source": "packages/media-studio",
       "description": "Develop a creative brief, storyboard and narration, then capture, compose and review video or audio deliverables."
-    },
-    {
-      "name": "ah-assemblyai",
-      "source": "packages/assemblyai",
-      "description": "Transcribe audio, identify speakers, and analyze transcripts with the hosted AssemblyAI tools. Also speech in cloned voices configured for the account."
-    },
-    {
-      "name": "ah-coding-agent-dispatch",
-      "source": "packages/coding-agent-dispatch",
-      "description": "Dispatch a task to another coding-agent host through the windowless fleet dispatcher, under registry policy and per-host guards."
     },
     {
       "name": "ah-funding",

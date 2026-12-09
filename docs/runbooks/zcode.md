@@ -19,7 +19,7 @@ The desktop and bundled CLI are the verified installation surfaces. ZCode Deskto
 AgentHub dispatch uses the bundled Windows CLI in guarded mode with the existing standalone provider profile. Sign in and select the intended subscription in ZCode before running unattended work.
 
 ```powershell
-$dispatch = 'packages/coding-agent-dispatch/skills/dispatch'
+$dispatch = Join-Path $env:AGENTHUB_OVERLAY 'packages/coding-agent-dispatch/skills/dispatch'
 pwsh -NoProfile -File "$dispatch/Invoke-CodingAgent.ps1" -HostId zcode -Cwd $workspace -PromptFile $task
 pwsh -NoProfile -File "$dispatch/zcode/Install-ZCodeBrowserRuntime.ps1"
 pwsh -NoProfile -File "$dispatch/Invoke-CodingAgent.ps1" -HostId zcode -Cwd $workspace -PromptFile $browserTask -ZCodeBrowser

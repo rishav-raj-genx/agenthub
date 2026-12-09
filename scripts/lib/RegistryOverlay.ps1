@@ -10,7 +10,9 @@ them over the public document:
   repo-standard.json     the overlay may replace fleetRoot, excluded and repos
   mobile-scope.json      overlay products are appended to products
   mcps.json              overlay mcpServers rows are merged by id
-  native-connectors.json overlay managedMarketplaces rows are merged by hostId + name
+  native-connectors.json overlay managedMarketplaces rows are merged by hostId + name;
+                         hostExposures lists are unioned into each host's exposures and
+                         onDemandLocalMcpIds into lifecyclePolicy.onDemandLocalMcpIds
   inference-providers.json
                          the overlay may replace provider, models and legacyProviderIds
 
@@ -71,6 +73,9 @@ function Merge-AgentHubRegistryOverlay {
             }
         }
     }
+    if ($Name -eq 'native-connectors.json') {
+        Merge-AgentHubConnectorExposures -Document $Document -Extra $extra
+    }
     $listRule = if ($rule['Append']) { $rule['Append'] } else { $rule['Merge'] }
     if ($listRule) {
         $property = [string]$listRule.Property
@@ -96,6 +101,34 @@ function Merge-AgentHubRegistryOverlay {
         Set-AgentHubRegistryProperty -Target $Document -Name $property -Value @($rows)
     }
     return $Document
+}
+
+function Merge-AgentHubConnectorExposures {
+    <#
+    Unions overlay-owned MCP ids into native-connectors.json. The overlay file
+    carries hostExposures rows of { hostId, <exposure mode>: [ids] } and an
+    onDemandLocalMcpIds list; ids already present are not repeated.
+    #>
+    param([Parameter(Mandatory)]$Document, [Parameter(Mandatory)]$Extra)
+    if ($Extra.PSObject.Properties['hostExposures']) {
+        foreach ($row in @($Extra.hostExposures)) {
+            $hostRow = @($Document.hosts | Where-Object { [string]$_.hostId -ceq [string]$row.hostId }) | Select-Object -First 1
+            if (-not $hostRow) { throw "Overlay native-connectors.json names unknown host '$($row.hostId)'." }
+            foreach ($mode in @('plugin-owned', 'native-connector', 'shared-gateway', 'local-only')) {
+                if (-not $row.PSObject.Properties[$mode]) { continue }
+                if (-not $hostRow.exposures -or -not $hostRow.exposures.PSObject.Properties[$mode]) {
+                    throw "Overlay native-connectors.json host '$($row.hostId)' has no '$mode' exposure list to extend."
+                }
+                $merged = @($hostRow.exposures.$mode) + @($row.$mode | Where-Object { $_ -notin @($hostRow.exposures.$mode) })
+                $hostRow.exposures.$mode = @($merged)
+            }
+        }
+    }
+    if ($Extra.PSObject.Properties['onDemandLocalMcpIds']) {
+        $policy = $Document.lifecyclePolicy
+        $merged = @($policy.onDemandLocalMcpIds) + @($Extra.onDemandLocalMcpIds | Where-Object { $_ -notin @($policy.onDemandLocalMcpIds) })
+        $policy.onDemandLocalMcpIds = @($merged)
+    }
 }
 
 function Read-AgentHubRegistryDocument {

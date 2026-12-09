@@ -20,8 +20,6 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _PUBLIC_PACKAGES = {
     "ah-product": "packages/product",
     "ah-media-studio": "packages/media-studio",
-    "ah-assemblyai": "packages/assemblyai",
-    "ah-coding-agent-dispatch": "packages/coding-agent-dispatch",
     "ah-browser-workflows": "packages/browser-workflows",
     "ah-funding": "packages/funding",
 }
